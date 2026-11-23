@@ -1,0 +1,11 @@
+{
+ "name": "DS1_r2",
+ "family": "DS1",
+ "kind": "sergio",
+ "norm": "cpm_log1p",
+ "meta": {
+  "rep": 2,
+  "noise": "noisy",
+  "simulator": "SERGIO"
+ }
+}

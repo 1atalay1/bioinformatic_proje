@@ -1,0 +1,11 @@
+{
+ "name": "BF_r0_c2000",
+ "family": "BF",
+ "kind": "boolode-synthetic",
+ "norm": "log1p",
+ "meta": {
+  "rep": 0,
+  "dropout": 0.0,
+  "simulator": "BoolODE-style"
+ }
+}

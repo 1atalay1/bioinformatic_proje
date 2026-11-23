@@ -1,0 +1,11 @@
+{
+ "name": "LL_r2_c1000",
+ "family": "LL",
+ "kind": "boolode-synthetic",
+ "norm": "log1p",
+ "meta": {
+  "rep": 2,
+  "dropout": 0.0,
+  "simulator": "BoolODE-style"
+ }
+}

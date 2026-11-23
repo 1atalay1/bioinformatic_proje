@@ -1,0 +1,500 @@
+GRN FOUNDATION-MODEL BENCHMARK -- AUTOMATICALLY GENERATED RESULTS
+(foundation models = MINI scGPT-/Geneformer-style transformers trained here; see README.txt for the scope of this claim)
+
+====================================================================================================
+1. HEADLINE COMPARISON  (main benchmark: 33 data sets)
+====================================================================================================
+
+Methods: classical baselines vs. mini scGPT-/Geneformer-style foundation models (pretrained regime). AUROC and AUPR ratio (= AUPR / edge density; 1 = random) are averaged over data sets; 95% bootstrap CI over data sets.
+
+--- auroc ---
+                                   method  mean  ci_low  ci_high  median  avg_rank
+     scGPT-mini perturbation (pretrained) 0.728   0.688    0.764   0.757     2.636
+                                   GENIE3 0.702   0.650    0.751   0.691     3.106
+        scGPT-mini attention (pretrained) 0.684   0.634    0.733   0.694     4.318
+                                 Spearman 0.662   0.623    0.699   0.659     4.561
+                       Mutual information 0.653   0.601    0.701   0.665     5.061
+                                  Pearson 0.642   0.585    0.696   0.647     5.121
+                                GRNBoost2 0.613   0.566    0.658   0.630     6.409
+   Geneformer-mini attention (pretrained) 0.535   0.499    0.574   0.524     7.515
+Geneformer-mini perturbation (pretrained) 0.524   0.495    0.557   0.522     7.848
+                                   Random 0.502   0.497    0.507   0.502     8.424
+
+--- aupr_ratio ---
+                                   method  mean  ci_low  ci_high  median  avg_rank
+     scGPT-mini perturbation (pretrained) 2.429   1.890    3.086   1.821     3.364
+                                   GENIE3 2.370   1.808    3.072   1.721     3.455
+        scGPT-mini attention (pretrained) 2.274   1.780    2.881   1.638     4.212
+                                 Spearman 1.986   1.613    2.443   1.641     4.939
+                       Mutual information 2.111   1.595    2.727   1.632     4.970
+                                  Pearson 2.196   1.644    2.877   1.558     5.091
+                                GRNBoost2 1.915   1.551    2.345   1.584     5.939
+Geneformer-mini perturbation (pretrained) 1.253   1.131    1.395   1.121     7.545
+   Geneformer-mini attention (pretrained) 1.267   1.146    1.404   1.169     7.636
+                                   Random 1.205   1.160    1.249   1.209     7.848
+
+--- epr ---
+                                   method  mean  ci_low  ci_high  median  avg_rank
+     scGPT-mini perturbation (pretrained) 2.452   1.884    3.125   1.938     2.894
+                                   GENIE3 2.413   1.853    3.085   1.680     3.106
+        scGPT-mini attention (pretrained) 2.104   1.602    2.711   1.667     4.833
+                                 Spearman 1.991   1.527    2.548   1.472     4.985
+                       Mutual information 2.085   1.438    2.870   1.302     5.409
+                                GRNBoost2 1.979   1.507    2.532   1.532     5.561
+                                  Pearson 2.099   1.465    2.878   1.464     5.788
+   Geneformer-mini attention (pretrained) 1.138   0.979    1.306   1.065     7.030
+Geneformer-mini perturbation (pretrained) 1.038   0.827    1.262   0.969     7.576
+                                   Random 1.027   1.011    1.044   1.042     7.818
+
+--- ROBUSTNESS: pooled metrics can be inflated by node-level effects (e.g. highly expressed TFs score high for every target). The within-TF AUROC ranks the targets of ONE TF at a time and averages over TFs. ---
+--- within-TF AUROC ---
+                                   method  mean  ci_low  ci_high  median  avg_rank
+                                   GENIE3 0.728   0.666    0.784   0.750     3.030
+     scGPT-mini perturbation (pretrained) 0.731   0.666    0.789   0.783     3.455
+                                 Spearman 0.687   0.637    0.732   0.690     4.045
+                                  Pearson 0.667   0.598    0.728   0.670     4.591
+        scGPT-mini attention (pretrained) 0.677   0.611    0.736   0.700     4.667
+                       Mutual information 0.672   0.609    0.727   0.714     4.758
+                                GRNBoost2 0.628   0.565    0.683   0.643     5.939
+   Geneformer-mini attention (pretrained) 0.505   0.471    0.541   0.493     7.985
+                                   Random 0.502   0.497    0.508   0.500     8.182
+Geneformer-mini perturbation (pretrained) 0.508   0.469    0.543   0.513     8.348
+
+--- Trivial node-level predictors (know nothing about pairs): pooled AUROC above 0.5 with ~0.5 within-TF AUROC signals a node-level confound ---
+                               auroc  auroc_pertf  auroc_pertarget  aupr_ratio
+Target expression only (null)  0.505        0.552             0.50       1.038
+TF expression only (null)      0.552        0.500             0.54       1.264
+
+by data-set kind (note SERGIO: in DS1 highly expressed TFs are the hubs, and highly expressed genes are the targets, so pooled AUROC/AUPR of ANY method that tracks expression level is inflated):
+                                                    auroc  auroc_pertf  aupr_ratio
+(Target expression only (null), boolode-curated)    0.498        0.520       1.003
+(Target expression only (null), boolode-synthetic)  0.482        0.532       0.964
+(Target expression only (null), sergio)             0.676        0.800       1.623
+(TF expression only (null), boolode-curated)        0.594        0.500       1.352
+(TF expression only (null), boolode-synthetic)      0.477        0.500       1.005
+(TF expression only (null), sergio)                 0.828        0.500       2.461
+
+--- SENSITIVITY: the 30 BoolODE data sets only (without SERGIO DS1) ---
+auroc:
+                                   method  mean  ci_low  ci_high  median  avg_rank
+     scGPT-mini perturbation (pretrained) 0.722   0.678    0.762   0.745     2.700
+                                   GENIE3 0.691   0.636    0.745   0.681     3.250
+        scGPT-mini attention (pretrained) 0.700   0.646    0.749   0.712     3.983
+                                 Spearman 0.667   0.624    0.709   0.671     4.517
+                       Mutual information 0.667   0.612    0.721   0.678     4.800
+                                  Pearson 0.644   0.582    0.705   0.666     5.167
+                                GRNBoost2 0.613   0.562    0.663   0.638     6.517
+Geneformer-mini perturbation (pretrained) 0.533   0.504    0.567   0.530     7.633
+   Geneformer-mini attention (pretrained) 0.510   0.483    0.538   0.510     8.033
+                                   Random 0.502   0.496    0.508   0.503     8.400
+
+auroc_pertf:
+                                   method  mean  ci_low  ci_high  median  avg_rank
+                                   GENIE3 0.739   0.669    0.799   0.776     3.133
+     scGPT-mini perturbation (pretrained) 0.746   0.675    0.807   0.801     3.300
+                                 Spearman 0.695   0.639    0.745   0.730     4.117
+        scGPT-mini attention (pretrained) 0.693   0.623    0.756   0.729     4.467
+                       Mutual information 0.688   0.622    0.748   0.720     4.533
+                                  Pearson 0.674   0.598    0.743   0.680     4.717
+                                GRNBoost2 0.641   0.575    0.701   0.648     5.767
+Geneformer-mini perturbation (pretrained) 0.525   0.490    0.559   0.524     8.183
+                                   Random 0.502   0.496    0.509   0.503     8.333
+   Geneformer-mini attention (pretrained) 0.497   0.462    0.533   0.480     8.450
+
+aupr_ratio:
+                                   method  mean  ci_low  ci_high  median  avg_rank
+     scGPT-mini perturbation (pretrained) 2.435   1.855    3.149   1.709     3.467
+                                   GENIE3 2.354   1.735    3.104   1.690     3.700
+        scGPT-mini attention (pretrained) 2.382   1.845    3.037   1.864     3.867
+                       Mutual information 2.214   1.668    2.878   1.665     4.700
+                                 Spearman 2.028   1.622    2.518   1.650     4.900
+                                  Pearson 2.256   1.658    2.985   1.577     5.167
+                                GRNBoost2 1.956   1.561    2.425   1.592     6.033
+Geneformer-mini perturbation (pretrained) 1.295   1.173    1.444   1.196     7.300
+                                   Random 1.225   1.183    1.267   1.210     7.767
+   Geneformer-mini attention (pretrained) 1.182   1.099    1.282   1.129     8.100
+
+--- mean AUROC by data-set kind ---
+                                           boolode-curated  boolode-synthetic  sergio
+Pearson                                              0.550              0.707   0.623
+Spearman                                             0.590              0.718   0.621
+Mutual information                                   0.570              0.732   0.515
+GENIE3                                               0.600              0.752   0.809
+GRNBoost2                                            0.527              0.671   0.609
+scGPT-mini attention (pretrained)                    0.611              0.759   0.533
+scGPT-mini perturbation (pretrained)                 0.638              0.778   0.788
+Geneformer-mini attention (pretrained)               0.541              0.489   0.787
+Geneformer-mini perturbation (pretrained)            0.569              0.510   0.432
+Random                                               0.501              0.502   0.499
+
+
+====================================================================================================
+2. STATISTICAL COMPARISON
+====================================================================================================
+
+--- auroc: Friedman chi2 = 127.90, p = 3.21e-23 (Iman-Davenport p = 1.05e-30); n = 33 data sets, k = 10 methods; Nemenyi CD (alpha 0.05) = 2.36
+average ranks (1 = best): scGPT-mini perturbation (pretrained) 2.64, GENIE3 3.11, scGPT-mini attention (pretrained) 4.32, Spearman 4.56, Mutual information 5.06, Pearson 5.12, GRNBoost2 6.41, Geneformer-mini attention (pretrained) 7.52, Geneformer-mini perturbation (pretrained) 7.85, Random 8.42
+
+significant pairwise differences (Wilcoxon signed-rank, Holm-adjusted p < 0.05): 25 of 45 pairs
+                                   a                                         b  mean_diff  wins  ties  losses  effect_r  p_holm
+                             Pearson                                    GENIE3     -0.060     5     0      28    -0.722   0.004
+                             Pearson      scGPT-mini perturbation (pretrained)     -0.086     7     0      26    -0.806   0.002
+                             Pearson Geneformer-mini perturbation (pretrained)      0.118    26     0       7     0.647   0.018
+                             Pearson                                    Random      0.141    30     0       3     0.790   0.002
+                            Spearman                                 GRNBoost2      0.049    27     0       6     0.672   0.011
+                            Spearman      scGPT-mini perturbation (pretrained)     -0.066     5     0      28    -0.836   0.000
+                            Spearman    Geneformer-mini attention (pretrained)      0.127    26     0       7     0.640   0.019
+                            Spearman Geneformer-mini perturbation (pretrained)      0.138    28     0       5     0.749   0.005
+                            Spearman                                    Random      0.161    31     0       2     0.939   0.000
+                  Mutual information      scGPT-mini perturbation (pretrained)     -0.075     5     1      27    -0.807   0.002
+                  Mutual information Geneformer-mini perturbation (pretrained)      0.129    29     0       4     0.718   0.004
+                  Mutual information                                    Random      0.152    30     0       3     0.854   0.001
+                              GENIE3                                 GRNBoost2      0.089    29     1       3     0.701   0.014
+                              GENIE3    Geneformer-mini attention (pretrained)      0.167    29     0       4     0.768   0.001
+                              GENIE3 Geneformer-mini perturbation (pretrained)      0.178    30     0       3     0.736   0.003
+                              GENIE3                                    Random      0.200    30     0       3     0.939   0.000
+                           GRNBoost2         scGPT-mini attention (pretrained)     -0.071    10     0      23    -0.615   0.031
+                           GRNBoost2      scGPT-mini perturbation (pretrained)     -0.115     3     0      30    -0.922   0.000
+                           GRNBoost2                                    Random      0.111    28     0       5     0.758   0.004
+   scGPT-mini attention (pretrained)    Geneformer-mini attention (pretrained)      0.149    25     0       8     0.647   0.018
+   scGPT-mini attention (pretrained) Geneformer-mini perturbation (pretrained)      0.160    28     0       5     0.783   0.001
+   scGPT-mini attention (pretrained)                                    Random      0.183    30     0       3     0.922   0.000
+scGPT-mini perturbation (pretrained)    Geneformer-mini attention (pretrained)      0.193    29     0       4     0.868   0.000
+scGPT-mini perturbation (pretrained) Geneformer-mini perturbation (pretrained)      0.204    30     0       3     0.836   0.000
+scGPT-mini perturbation (pretrained)                                    Random      0.226    30     0       3     0.979   0.000
+
+--- aupr_ratio: Friedman chi2 = 92.25, p = 5.74e-16 (Iman-Davenport p = 3.14e-19); n = 33 data sets, k = 10 methods; Nemenyi CD (alpha 0.05) = 2.36
+average ranks (1 = best): scGPT-mini perturbation (pretrained) 3.36, GENIE3 3.45, scGPT-mini attention (pretrained) 4.21, Spearman 4.94, Mutual information 4.97, Pearson 5.09, GRNBoost2 5.94, Geneformer-mini perturbation (pretrained) 7.55, Geneformer-mini attention (pretrained) 7.64, Random 7.85
+
+significant pairwise differences (Wilcoxon signed-rank, Holm-adjusted p < 0.05): 26 of 45 pairs
+                                   a                                         b  mean_diff  wins  ties  losses  effect_r  p_holm
+                             Pearson      scGPT-mini perturbation (pretrained)     -0.232     6     0      27    -0.633   0.023
+                             Pearson    Geneformer-mini attention (pretrained)      0.929    25     0       8     0.661   0.014
+                             Pearson Geneformer-mini perturbation (pretrained)      0.944    24     0       9     0.758   0.002
+                             Pearson                                    Random      0.991    27     0       6     0.925   0.000
+                            Spearman                                    GENIE3     -0.384     9     0      24    -0.615   0.031
+                            Spearman      scGPT-mini perturbation (pretrained)     -0.443     8     0      25    -0.772   0.001
+                            Spearman    Geneformer-mini attention (pretrained)      0.719    25     0       8     0.701   0.006
+                            Spearman Geneformer-mini perturbation (pretrained)      0.733    27     0       6     0.815   0.000
+                            Spearman                                    Random      0.781    27     0       6     0.922   0.000
+                  Mutual information      scGPT-mini perturbation (pretrained)     -0.318    12     0      21    -0.597   0.042
+                  Mutual information    Geneformer-mini attention (pretrained)      0.844    25     0       8     0.636   0.022
+                  Mutual information Geneformer-mini perturbation (pretrained)      0.858    26     0       7     0.807   0.000
+                  Mutual information                                    Random      0.906    27     0       6     0.861   0.001
+                              GENIE3                                 GRNBoost2      0.454    26     0       7     0.654   0.016
+                              GENIE3    Geneformer-mini attention (pretrained)      1.102    29     0       4     0.893   0.000
+                              GENIE3 Geneformer-mini perturbation (pretrained)      1.117    28     0       5     0.879   0.000
+                              GENIE3                                    Random      1.165    30     0       3     0.950   0.000
+                           GRNBoost2      scGPT-mini perturbation (pretrained)     -0.513     8     0      25    -0.729   0.003
+                           GRNBoost2 Geneformer-mini perturbation (pretrained)      0.663    23     0      10     0.715   0.004
+                           GRNBoost2                                    Random      0.710    27     0       6     0.872   0.000
+   scGPT-mini attention (pretrained)    Geneformer-mini attention (pretrained)      1.006    25     0       8     0.704   0.006
+   scGPT-mini attention (pretrained) Geneformer-mini perturbation (pretrained)      1.021    28     0       5     0.865   0.000
+   scGPT-mini attention (pretrained)                                    Random      1.069    30     0       3     0.943   0.000
+scGPT-mini perturbation (pretrained)    Geneformer-mini attention (pretrained)      1.161    27     0       6     0.886   0.000
+scGPT-mini perturbation (pretrained) Geneformer-mini perturbation (pretrained)      1.176    29     0       4     0.932   0.000
+scGPT-mini perturbation (pretrained)                                    Random      1.224    30     0       3     0.979   0.000
+
+--- Is each method better than chance? (one-sided Wilcoxon of AUROC minus random baseline, Holm) ---
+                                                method  mean  random  mean_gain  frac_datasets_above     p  p_holm  better_than_random
+     scGPT-mini perturbation (pretrained + fine-tuned) 0.738   0.502      0.236                0.939 0.000   0.000                True
+                  scGPT-mini perturbation (pretrained) 0.728   0.502      0.226                0.909 0.000   0.000                True
+                                                GENIE3 0.702   0.502      0.200                0.909 0.000   0.000                True
+                scGPT-mini perturbation (from scratch) 0.699   0.502      0.197                0.909 0.000   0.000                True
+        scGPT-mini attention (pretrained + fine-tuned) 0.693   0.502      0.191                0.909 0.000   0.000                True
+                     scGPT-mini attention (pretrained) 0.684   0.502      0.183                0.909 0.000   0.000                True
+                   scGPT-mini attention (from scratch) 0.668   0.502      0.166                0.848 0.000   0.000                True
+                                              Spearman 0.662   0.502      0.161                0.939 0.000   0.000                True
+                                    Mutual information 0.653   0.502      0.152                0.909 0.000   0.000                True
+                                               Pearson 0.642   0.502      0.141                0.909 0.000   0.001                True
+                                             GRNBoost2 0.613   0.502      0.111                0.848 0.000   0.001                True
+                             TF expression only (null) 0.552   0.502      0.050                0.636 0.028   0.342               False
+                Geneformer-mini attention (pretrained) 0.535   0.502      0.034                0.576 0.117   1.000               False
+   Geneformer-mini attention (pretrained + fine-tuned) 0.529   0.502      0.027                0.576 0.140   1.000               False
+             Geneformer-mini perturbation (pretrained) 0.524   0.502      0.023                0.515 0.179   1.000               False
+                 scGPT-mini perturbation (random init) 0.522   0.502      0.021                0.455 0.384   1.000               False
+Geneformer-mini perturbation (pretrained + fine-tuned) 0.520   0.502      0.018                0.545 0.188   1.000               False
+               Geneformer-mini attention (random init) 0.511   0.502      0.010                0.455 0.643   1.000               False
+                         Target expression only (null) 0.505   0.502      0.004                0.364 0.656   1.000               False
+                    scGPT-mini attention (random init) 0.504   0.502      0.002                0.545 0.574   1.000               False
+              Geneformer-mini attention (from scratch) 0.472   0.502     -0.030                0.364 0.941   1.000               False
+           Geneformer-mini perturbation (from scratch) 0.448   0.502     -0.053                0.303 0.999   1.000               False
+            Geneformer-mini perturbation (random init) 0.443   0.502     -0.059                0.273 1.000   1.000               False
+
+--- Foundation-model read-outs vs. the best classical method on average (GENIE3), AUROC, paired over data sets ---
+     a                                         b  mean_diff  wins  ties  losses  effect_r     p  p_holm
+GENIE3         scGPT-mini attention (pretrained)      0.017    18     0      15     0.119 0.560   0.560
+GENIE3      scGPT-mini perturbation (pretrained)     -0.026    13     0      20    -0.390 0.050   0.101
+GENIE3    Geneformer-mini attention (pretrained)      0.167    29     0       4     0.768 0.000   0.000
+GENIE3 Geneformer-mini perturbation (pretrained)      0.178    30     0       3     0.736 0.000   0.000
+(mean_diff > 0: classical better)
+
+--- Oracle upper bound (best member of each group chosen per data set WITH the labels): classical 0.731 vs FM 0.776 mean AUROC ---
+
+
+====================================================================================================
+3. WHAT DO THE FOUNDATION-MODEL READ-OUTS DEPEND ON?
+====================================================================================================
+
+mean AUROC by training regime (random init = negative control; every read-out should beat it to claim learned regulation)
+                                  scGPT attn  scGPT pert  Geneformer attn  Geneformer pert
+random init (control)                  0.504       0.522            0.511            0.443
+from scratch                           0.668       0.699            0.472            0.448
+pretrained (leave-replicate-out)       0.684       0.728            0.535            0.524
+pretrained + fine-tuned                0.693       0.738            0.529            0.520
+
+  scGPT attn: pretrained vs random: mean diff +0.180 (wins 27/33), Wilcoxon p = 1.16e-06
+  scGPT attn: scratch vs random: mean diff +0.163 (wins 30/33), Wilcoxon p = 1.16e-06
+  scGPT attn: pretrained vs scratch: mean diff +0.017 (wins 16/33), Wilcoxon p = 0.654
+  scGPT attn: pretrained_ft vs pretrained: mean diff +0.009 (wins 19/33), Wilcoxon p = 0.189
+  scGPT pert: pretrained vs random: mean diff +0.206 (wins 30/33), Wilcoxon p = 1.47e-06
+  scGPT pert: scratch vs random: mean diff +0.176 (wins 30/33), Wilcoxon p = 2.1e-07
+  scGPT pert: pretrained vs scratch: mean diff +0.029 (wins 22/33), Wilcoxon p = 0.00503
+  scGPT pert: pretrained_ft vs pretrained: mean diff +0.010 (wins 19/33), Wilcoxon p = 0.166
+  Geneformer attn: pretrained vs random: mean diff +0.024 (wins 20/33), Wilcoxon p = 0.189
+  Geneformer attn: scratch vs random: mean diff -0.039 (wins 14/33), Wilcoxon p = 0.16
+  Geneformer attn: pretrained vs scratch: mean diff +0.063 (wins 22/33), Wilcoxon p = 0.0279
+  Geneformer attn: pretrained_ft vs pretrained: mean diff -0.006 (wins 13/33), Wilcoxon p = 0.159
+  Geneformer pert: pretrained vs random: mean diff +0.082 (wins 23/33), Wilcoxon p = 0.00209
+  Geneformer pert: scratch vs random: mean diff +0.006 (wins 18/33), Wilcoxon p = 0.874
+  Geneformer pert: pretrained vs scratch: mean diff +0.076 (wins 27/33), Wilcoxon p = 0.00332
+  Geneformer pert: pretrained_ft vs pretrained: mean diff -0.005 (wins 14/33), Wilcoxon p = 0.3
+
+--- attention read-out variants (pretrained models; 'attn' = target query -> TF key, mean over layers/heads = pre-registered primary) ---
+          model     readout  auroc  aupr_ratio  n
+     scGPT-mini        attn  0.684       2.274 33
+     scGPT-mini   attn@last  0.626       2.010 33
+     scGPT-mini    attn@k2q  0.656       2.039 33
+     scGPT-mini    attn@sym  0.690       2.179 33
+     scGPT-mini attn@masked  0.693       2.238 33
+Geneformer-mini        attn  0.535       1.267 33
+Geneformer-mini   attn@last  0.537       1.340 33
+Geneformer-mini    attn@k2q  0.516       1.178 33
+Geneformer-mini    attn@sym  0.523       1.246 33
+
+
+--- DATA-MATCHED CONTROL: the pretrained models have 'seen' ~1,200 cells of OTHER replicates of the same network.  '[data-matched control]' rows run the classical method on exactly those cells, i.e. with the same information. ---
+auroc:
+                                   method  mean  ci_low  ci_high  median  avg_rank
+     scGPT-mini perturbation (pretrained) 0.728   0.688    0.764   0.757     3.424
+                                   GENIE3 0.702   0.650    0.751   0.691     4.000
+   scGPT-mini perturbation (from scratch) 0.699   0.655    0.739   0.708     4.333
+            GENIE3 [data-matched control] 0.699   0.647    0.749   0.685     4.424
+      scGPT-mini attention (from scratch) 0.668   0.615    0.720   0.648     5.015
+        scGPT-mini attention (pretrained) 0.684   0.634    0.733   0.694     5.136
+           Pearson [data-matched control] 0.647   0.590    0.702   0.658     6.455
+                                  Pearson 0.642   0.585    0.696   0.647     6.545
+   Geneformer-mini attention (pretrained) 0.535   0.499    0.574   0.524     8.485
+Geneformer-mini perturbation (pretrained) 0.524   0.495    0.557   0.522     8.879
+                                   Random 0.502   0.497    0.507   0.502     9.303
+
+aupr_ratio:
+                                   method  mean  ci_low  ci_high  median  avg_rank
+     scGPT-mini perturbation (pretrained) 2.429   1.890    3.086   1.821     3.970
+   scGPT-mini perturbation (from scratch) 2.387   1.853    3.046   1.703     4.394
+                                   GENIE3 2.370   1.808    3.072   1.721     4.485
+      scGPT-mini attention (from scratch) 2.367   1.728    3.137   1.645     4.576
+            GENIE3 [data-matched control] 2.373   1.795    3.072   1.771     4.606
+        scGPT-mini attention (pretrained) 2.274   1.780    2.881   1.638     4.970
+           Pearson [data-matched control] 2.202   1.642    2.877   1.617     6.424
+                                  Pearson 2.196   1.644    2.877   1.558     6.485
+Geneformer-mini perturbation (pretrained) 1.253   1.131    1.395   1.121     8.545
+   Geneformer-mini attention (pretrained) 1.267   1.146    1.404   1.169     8.727
+                                   Random 1.205   1.160    1.249   1.209     8.818
+
+  scGPT-mini perturbation (pretrained) minus GENIE3 [data-matched control]: mean AUROC diff +0.029, wins 23/33, Wilcoxon p = 0.0169 (uncorrected)
+  scGPT-mini attention (pretrained) minus GENIE3 [data-matched control]: mean AUROC diff -0.014, wins 16/33, Wilcoxon p = 0.778 (uncorrected)
+  scGPT-mini perturbation (pretrained) minus GENIE3: mean AUROC diff +0.026, wins 20/33, Wilcoxon p = 0.0504 (uncorrected)
+  scGPT-mini attention (pretrained) minus GENIE3: mean AUROC diff -0.017, wins 15/33, Wilcoxon p = 0.56 (uncorrected)
+  scGPT-mini perturbation (pretrained) minus scGPT-mini perturbation (from scratch): mean AUROC diff +0.029, wins 22/33, Wilcoxon p = 0.00503 (uncorrected)
+  scGPT-mini attention (pretrained) minus scGPT-mini attention (from scratch): mean AUROC diff +0.017, wins 16/33, Wilcoxon p = 0.654 (uncorrected)
+
+====================================================================================================
+4. UNDER WHICH CONDITIONS DO FOUNDATION MODELS HELP OR HURT?  (data size and dropout sweeps)
+====================================================================================================
+
+mean AUROC vs number of cells (families ['LI', 'CY', 'BF', 'HSC'], 2 replicates)
+n_cells                                     100    250    500    1000   2000
+Geneformer-mini attention (pretrained)     0.509  0.511  0.510  0.508  0.510
+Geneformer-mini perturbation (pretrained)  0.531  0.535  0.540  0.536  0.546
+GENIE3                                     0.688  0.728  0.724  0.725  0.744
+GRNBoost2                                  0.663  0.658  0.668  0.676  0.684
+Pearson                                    0.670  0.682  0.683  0.679  0.700
+Random                                     0.512  0.512  0.512  0.512  0.512
+scGPT-mini attention (pretrained)          0.746  0.748  0.744  0.745  0.745
+scGPT-mini perturbation (pretrained)       0.749  0.753  0.749  0.749  0.739
+scGPT-mini attention (from scratch)        0.655  0.717  0.740  0.711  0.740
+
+mean AUROC vs dropout (families ['LI', 'CY', 'BF', 'HSC'], 2 replicates)
+dropout                                      0.0    0.3    0.5    0.7
+Geneformer-mini attention (pretrained)     0.508  0.510  0.538  0.538
+Geneformer-mini perturbation (pretrained)  0.536  0.548  0.567  0.576
+GENIE3                                     0.725  0.726  0.727  0.706
+GRNBoost2                                  0.676  0.677  0.685  0.695
+Pearson                                    0.679  0.678  0.688  0.694
+Random                                     0.512  0.512  0.512  0.512
+scGPT-mini attention (pretrained)          0.745  0.744  0.739  0.729
+scGPT-mini perturbation (pretrained)       0.749  0.753  0.751  0.734
+scGPT-mini attention (from scratch)        0.711  0.731  0.726  0.736
+
+
+====================================================================================================
+5. HYBRID GNN (foundation-model embeddings + classical priors)
+====================================================================================================
+
+--- auroc: hybrid models are trained on the OTHER network families (same pretraining fold) and applied to the held-out family; unsupervised methods on the same pairs ---
+                           method  mean  ci_low  ci_high  median  avg_rank
+                           GENIE3 0.702   0.650    0.751   0.691     2.939
+                   GNN prior only 0.688   0.637    0.738   0.667     3.258
+scGPT-mini attention (pretrained) 0.684   0.634    0.733   0.694     3.818
+                       GNN hybrid 0.660   0.615    0.703   0.678     4.258
+                          Pearson 0.642   0.585    0.696   0.647     4.606
+             GNN hybrid randomemb 0.643   0.598    0.687   0.688     4.894
+               GNN gnn graph only 0.558   0.528    0.591   0.531     6.470
+                      GNN fm only 0.542   0.513    0.574   0.516     7.061
+                           Random 0.502   0.497    0.507   0.502     7.697
+
+--- aupr_ratio: hybrid models are trained on the OTHER network families (same pretraining fold) and applied to the held-out family; unsupervised methods on the same pairs ---
+                           method  mean  ci_low  ci_high  median  avg_rank
+                   GNN prior only 2.390   1.791    3.119   1.810     3.318
+                           GENIE3 2.370   1.808    3.072   1.721     3.409
+scGPT-mini attention (pretrained) 2.274   1.780    2.881   1.638     3.818
+                       GNN hybrid 1.984   1.680    2.327   1.648     4.364
+             GNN hybrid randomemb 1.999   1.658    2.393   1.638     4.667
+                          Pearson 2.196   1.644    2.877   1.558     4.727
+               GNN gnn graph only 1.385   1.235    1.549   1.165     6.424
+                      GNN fm only 1.319   1.171    1.499   1.153     7.121
+                           Random 1.205   1.160    1.249   1.209     7.152
+
+--- Does the FM embedding add information? hybrid vs ablations (AUROC, Wilcoxon, Holm) ---
+         a                    b  mean_diff  wins  ties  losses     p  p_holm
+GNN hybrid       GNN prior only     -0.027    10     0      23 0.053   0.106
+GNN hybrid GNN hybrid randomemb      0.017    16     1      16 0.575   0.575
+GNN hybrid               GENIE3     -0.042    10     0      23 0.007   0.020
+
+
+====================================================================================================
+6. BIOLOGICAL / TOPOLOGICAL INTERPRETATION
+====================================================================================================
+
+Error taxonomy of the top-k predictions (k = #true edges), mean share over data sets:
+                                           true edge  reversed  indirect (2 hops)  distal (3+ hops)  indirect (upstream)  co-regulated  unrelated
+Pearson                                         36.5      25.9               12.5              12.0                  7.7           1.8        3.4
+GENIE3                                          45.2      28.1                9.3               8.9                  3.9           1.9        2.7
+GRNBoost2                                       37.0      24.8               12.8              12.9                  7.0           1.9        3.6
+scGPT-mini attention (pretrained)               41.4      22.0               14.3              10.9                  5.1           1.8        4.5
+scGPT-mini perturbation (pretrained)            46.3      28.0                8.5               7.8                  5.0           1.9        2.5
+Geneformer-mini attention (pretrained)          29.4      13.0               20.3              29.5                  5.1           0.4        2.4
+Geneformer-mini perturbation (pretrained)       26.4      14.7               20.3              24.5                  8.7           0.0        5.4
+Random                                          27.5      14.2               19.3              31.4                  3.1           0.0        4.5
+
+Recall of true edges in the top-k by edge sign:
+sign_class                                 activation  mixed  repression
+Geneformer-mini attention (pretrained)           22.6   58.1        31.1
+Geneformer-mini perturbation (pretrained)        24.7   16.4        28.9
+GENIE3                                           53.0   64.7        26.4
+GRNBoost2                                        40.5   40.1        25.3
+Pearson                                          49.4   41.0        16.1
+Random                                           20.5   29.1        33.0
+scGPT-mini attention (pretrained)                40.5   28.8        35.9
+scGPT-mini perturbation (pretrained)             49.1   62.1        33.0
+
+Recall of true edges in the top-k by lies on a feedback loop:
+in_feedback_loop                           False  True 
+Geneformer-mini attention (pretrained)      56.8   26.6
+Geneformer-mini perturbation (pretrained)   16.5   27.1
+GENIE3                                      64.9   39.4
+GRNBoost2                                   41.1   31.8
+Pearson                                     41.9   32.8
+Random                                      30.1   24.5
+scGPT-mini attention (pretrained)           30.1   37.2
+scGPT-mini perturbation (pretrained)        62.0   41.0
+
+Recall of true edges in the top-k by regulator is a hub (high out-degree):
+from_hub                                   False  True 
+Geneformer-mini attention (pretrained)      21.9   53.3
+Geneformer-mini perturbation (pretrained)   22.4   20.3
+GENIE3                                      37.1   61.4
+GRNBoost2                                   32.8   39.0
+Pearson                                     32.1   40.6
+Random                                      23.9   29.4
+scGPT-mini attention (pretrained)           35.6   32.0
+scGPT-mini perturbation (pretrained)        38.6   59.2
+
+Do methods recover which TFs are hubs?  mean Spearman correlation of predicted vs true regulator out-degree:
+Pearson                                     -0.172
+GENIE3                                      -0.051
+GRNBoost2                                   -0.131
+scGPT-mini attention (pretrained)            0.132
+scGPT-mini perturbation (pretrained)         0.059
+Geneformer-mini attention (pretrained)       0.064
+Geneformer-mini perturbation (pretrained)    0.035
+Random                                       0.068
+
+Mutual-inhibition switches in the curated networks (percentile rank among all candidate pairs; 1.0 = top-ranked):
+
+[GSD] (19 genes, 76 true edges)
+  mutual-inhibition switch AMH -| CTNNB1 (both directions are true repressions): percentile rank of AMH->CTNNB1 / CTNNB1->AMH
+      pearson: 0.42/0.42; genie3: 0.06/0.30; scGPT_pretrained_attn: 0.21/0.60; Geneformer_pretrained_attn: 0.31/0.78
+  mutual-inhibition switch CTNNB1 -| SOX9 (both directions are true repressions): percentile rank of CTNNB1->SOX9 / SOX9->CTNNB1
+      pearson: 0.68/0.68; genie3: 0.30/0.15; scGPT_pretrained_attn: 0.73/0.39; Geneformer_pretrained_attn: 0.91/0.44
+  mutual-inhibition switch CTNNB1 -| SRY (both directions are true repressions): percentile rank of CTNNB1->SRY / SRY->CTNNB1
+      pearson: 0.78/0.78; genie3: 0.65/0.63; scGPT_pretrained_attn: 0.31/0.74; Geneformer_pretrained_attn: 0.82/0.98
+  mutual-inhibition switch DMRT1 -| FOXL2 (both directions are true repressions): percentile rank of DMRT1->FOXL2 / FOXL2->DMRT1
+      pearson: 0.61/0.60; genie3: 0.28/0.20; scGPT_pretrained_attn: 0.82/0.89; Geneformer_pretrained_attn: 0.35/0.69
+  mutual-inhibition switch FGF9 -| WNT4 (both directions are true repressions): percentile rank of FGF9->WNT4 / WNT4->FGF9
+      pearson: 0.65/0.66; genie3: 0.54/0.37; scGPT_pretrained_attn: 0.76/0.64; Geneformer_pretrained_attn: 0.26/0.56
+  mutual-inhibition switch FOXL2 -| SOX9 (both directions are true repressions): percentile rank of FOXL2->SOX9 / SOX9->FOXL2
+      pearson: 0.49/0.49; genie3: 0.19/0.23; scGPT_pretrained_attn: 0.67/0.29; Geneformer_pretrained_attn: 0.73/0.54
+  mutual-inhibition switch NR0B1 -| NR5A1 (both directions are true repressions): percentile rank of NR0B1->NR5A1 / NR5A1->NR0B1
+      pearson: 0.35/0.35; genie3: 0.44/0.48; scGPT_pretrained_attn: 0.27/0.81; Geneformer_pretrained_attn: 0.72/0.44
+
+[HSC] (11 genes, 26 true edges)
+  mutual-inhibition switch EgrNab -| Gfi1 (both directions are true repressions): percentile rank of EgrNab->Gfi1 / Gfi1->EgrNab
+      pearson: 0.22/0.23; genie3: 0.59/0.66; scGPT_pretrained_attn: 0.48/0.64; Geneformer_pretrained_attn: 0.56/0.08
+  mutual-inhibition switch Eklf -| Fli1 (both directions are true repressions): percentile rank of Eklf->Fli1 / Fli1->Eklf
+      pearson: 0.64/0.65; genie3: 0.73/0.72; scGPT_pretrained_attn: 0.25/0.61; Geneformer_pretrained_attn: 0.65/0.62
+  mutual-inhibition switch Gata1 -| Pu1 (both directions are true repressions): percentile rank of Gata1->Pu1 / Pu1->Gata1
+      pearson: 0.71/0.72; genie3: 0.67/0.51; scGPT_pretrained_attn: 0.75/0.85; Geneformer_pretrained_attn: 0.88/0.35
+  mutual-inhibition switch Gata2 -| Pu1 (both directions are true repressions): percentile rank of Gata2->Pu1 / Pu1->Gata2
+      pearson: 0.52/0.51; genie3: 0.36/0.61; scGPT_pretrained_attn: 0.31/0.85; Geneformer_pretrained_attn: 0.60/0.31
+
+[mCAD] (5 genes, 13 true edges)
+  mutual-inhibition switch Emx2 -| Fgf8 (both directions are true repressions): percentile rank of Emx2->Fgf8 / Fgf8->Emx2
+      pearson: 0.00/0.05; genie3: 0.00/0.20; scGPT_pretrained_attn: 0.60/0.05; Geneformer_pretrained_attn: 0.65/0.35
+  mutual-inhibition switch Emx2 -| Pax6 (both directions are true repressions): percentile rank of Emx2->Pax6 / Pax6->Emx2
+      pearson: 0.10/0.15; genie3: 0.10/0.50; scGPT_pretrained_attn: 0.30/0.25; Geneformer_pretrained_attn: 0.60/0.00
+  mutual-inhibition switch Emx2 -| Sp8 (both directions are true repressions): percentile rank of Emx2->Sp8 / Sp8->Emx2
+      pearson: 0.30/0.35; genie3: 0.25/0.70; scGPT_pretrained_attn: 0.45/0.65; Geneformer_pretrained_attn: 0.80/0.40
+
+[VSC] (8 genes, 15 true edges)
+  mutual-inhibition switch Dbx1 -| Nkx62 (both directions are true repressions): percentile rank of Dbx1->Nkx62 / Nkx62->Dbx1
+      pearson: 0.43/0.45; genie3: 0.82/0.79; scGPT_pretrained_attn: 0.96/0.95; Geneformer_pretrained_attn: 0.04/0.54
+  mutual-inhibition switch Dbx2 -| Nkx22 (both directions are true repressions): percentile rank of Dbx2->Nkx22 / Nkx22->Dbx2
+      pearson: 0.54/0.55; genie3: 0.16/0.07; scGPT_pretrained_attn: 0.25/0.46; Geneformer_pretrained_attn: 0.50/0.30
+  mutual-inhibition switch Dbx2 -| Nkx61 (both directions are true repressions): percentile rank of Dbx2->Nkx61 / Nkx61->Dbx2
+      pearson: 0.93/0.95; genie3: 0.91/0.88; scGPT_pretrained_attn: 0.75/0.93; Geneformer_pretrained_attn: 0.66/0.95
+  mutual-inhibition switch Irx3 -| Olig2 (both directions are true repressions): percentile rank of Irx3->Olig2 / Olig2->Irx3
+      pearson: 0.34/0.32; genie3: 0.73/0.70; scGPT_pretrained_attn: 0.43/0.80; Geneformer_pretrained_attn: 0.16/0.48
+  mutual-inhibition switch Nkx22 -| Pax6 (both directions are true repressions): percentile rank of Nkx22->Pax6 / Pax6->Nkx22
+      pearson: 0.98/0.96; genie3: 0.96/0.98; scGPT_pretrained_attn: 0.89/0.68; Geneformer_pretrained_attn: 0.59/0.93
+
+Interactive network explorer: results/interactive_network.html (11 data sets)
+
+====================================================================================================
+7. SCALABILITY CASE STUDY (SERGIO DS2, 400 genes, reduced training budget, from-scratch FM models)
+====================================================================================================
+
+                                             auroc   aupr  aupr_ratio    epr
+Target expression only (null)                0.735  0.229       2.923  3.670
+Spearman                                     0.715  0.253       3.240  3.807
+Pearson                                      0.684  0.239       3.057  3.552
+Geneformer-mini attention (from scratch)     0.633  0.118       1.512  1.826
+GRNBoost2                                    0.625  0.166       2.125  2.612
+GENIE3                                       0.567  0.122       1.554  1.771
+scGPT-mini perturbation (from scratch)       0.516  0.080       1.029  0.996
+scGPT-mini attention (from scratch)          0.514  0.081       1.036  1.040
+Mutual information                           0.504  0.079       1.013  1.080
+Random                                       0.500  0.079       1.005  0.990
+TF expression only (null)                    0.438  0.069       0.880  0.475
+Geneformer-mini perturbation (from scratch)  0.346  0.056       0.714  0.421

@@ -1,0 +1,11 @@
+{
+ "name": "VSC_r1_c1000",
+ "family": "VSC",
+ "kind": "boolode-curated",
+ "norm": "log1p",
+ "meta": {
+  "rep": 1,
+  "dropout": 0.0,
+  "simulator": "BoolODE-style"
+ }
+}

@@ -1,0 +1,86 @@
+================================================================================================
+ PROJENIN BASIT ANLATIMI (Turkce)
+ Tek-Hucre Temel Modellerinden (scGPT, Geneformer) Gen Duzenleyici Aglari Cikarmak:
+ Bu modeller gen duzenlenmesini gercekten ogreniyor mu?
+================================================================================================
+
+1) PROBLEM NEDIR?
+   Hucrelerimizin icinde "transkripsiyon faktorleri" (TF) denen duzenleyici proteinler vardir. Her TF, belirli
+   hedef genlerin ne kadar acik/kapali olacagini kontrol eder. Bu "kim kimi kontrol ediyor" haritasina GEN
+   DUZENLEYICI AG (GRN) denir. Bu agi dogrudan gormek mumkun degildir; sadece hucrelerdeki gen ifade
+   (expression) olcumlerinden tahmin edebiliriz.
+
+2) FIKIR
+   scGPT ve Geneformer, milyonlarca hucre uzerinde egitilmis buyuk "dil modeli" benzeri yapay zeka modelleridir.
+   Hucreyi bir cumle, genleri de kelimeler gibi okurlar. "Bu modeller, gen duzenlenmesini kendiliginden
+   ogreniyor olabilir mi?" sorusunu soruyoruz. Cevabi icin modellerin icine bakiyoruz (tersine muhendislik):
+
+     a) DIKKAT (attention) YONTEMI : Model bir geni "anlarken" hangi baska gene dikkat ediyor? Hedef gen, kendi
+        TF'sine cok dikkat ediyorsa bu bir duzenleme iliskisi olabilir.
+     b) IN SILICO PERTURBASYON    : Bilgisayarda bir TF'yi "kapatiyoruz" ve modelin diger genler icin tahmini
+        ne kadar degisiyor diye bakiyoruz. Cok degisen genler, o TF'nin hedefi olabilir.
+     c) KLASIK YONTEMLER          : Korelasyon (Pearson/Spearman), karsilikli bilgi, GENIE3, GRNBoost2 ile
+        karsilastiriyoruz (modeller klasik yontemlerden gercekten daha mi iyi?).
+     d) HIBRIT MODEL              : Modelin gen "gommeleri" (embedding) + klasik yontemlerin ipuclari ile bir
+        grafik sinir agi (GNN) egitiyoruz.
+
+3) NASIL DEGERLENDIRDIK?
+   Gercek aga (referans ag) gore her TF->gen cifti icin bir skor uretiyoruz ve BEELINE benchmark'indaki gibi
+   AUROC, AUPR ve erken-kesinlik (EPR) olcuyoruz. 33 veri seti uzerinde istatistiksel testler yaptik
+   (Friedman, Nemenyi, Wilcoxon + Holm duzeltmesi, bootstrap guven araliklari). Ayrica "kontrol" deneyleri
+   yaptik: hic egitilmemis (rastgele) model, sadece o veriyle egitilmis model, onceden egitilmis model; ayni
+   veriyi goren klasik yontem; sadece TF'nin ifade seviyesine bakan "aptal" tahminci.
+
+4) ONEMLI UYARI (lutfen once bunu okuyun)
+   Projeyi gelistirdigim ortamda internet kisitliydi (huggingface.co, zenodo.org, Google Drive erisilemezdi).
+   Bu nedenle GERCEK onceden egitilmis scGPT/Geneformer agirliklari ve GERCEK BEELINE deney verileri INDIRILEMEDI.
+   Yerine:
+     - Ayni mimariye sahip KUCUK ("mini") scGPT ve Geneformer modelleri kendim egittim (2 katman, ~12 bin
+       simule hucre; orijinaller 12 katman ve 30 milyon gercek hucre).
+     - BEELINE'in sentetik (LI, LL, CY, BF, BFC, TF) ve kurate (GSD, HSC, mCAD, VSC) agilarini kendi simulatorumle
+       urettim; ek olarak SERGIO simulasyon verisini (gurultu ekleyerek) kullandim.
+   Yani sonuclar "gercek scGPT/Geneformer'in ne bildigini" DEGIL, "bu egitim hedefleriyle egitilmis bir
+   transformer'in dikkat ve perturbasyon mekanizmalarinin, gercegi bilinen kontrollu bir ortamda duzenlemeyi
+   yakalayip yakalamadigini" gosterir. Gercek agirliklarla calistirmak icin her sey hazir ve test edildi
+   (scripts/run_official_fm.py, README.txt bolum 6) - internet olan bir bilgisayarda calistirilmasi gerekir.
+
+5) ANA SONUCLAR (mini modellerle, 33 veri seti, ortalama AUROC; 0.5 = sans)
+     scGPT-mini perturbasyon   0.73   (en iyi; GENIE3'ten anlamli sekilde iyi DEGIL: p = 0.05, Holm 0.10)
+     GENIE3                    0.70
+     scGPT-mini dikkat         0.68
+     Spearman / MI / Pearson   0.66 / 0.65 / 0.64
+     GRNBoost2                 0.61
+     Geneformer-mini           0.52 - 0.54   (sanstan ayirt edilemiyor)
+     Rastgele                  0.50
+   Yorum:
+   - scGPT tarzi model, kucuk de olsa, duzenleme bilgisini yakalayabiliyor ve bunu dikkat/perturbasyon ile
+     cikarmak mumkun; ama en iyi klasik yontemi (GENIE3) net bicimde gecmiyor.
+   - Egitilmemis (rastgele) model ~0.50 verdi -> basari gercekten ogrenmeden geliyor, okuma yonteminin hilesi degil.
+   - On-egitim (pretraining) perturbasyonda biraz yardim etti (+0.03); dikkatte anlamli degil. Ayni hucreleri gormus
+     klasik yontem (GENIE3) ile esitlenince fark kucuk (+0.03).
+   - In silico perturbasyon, dikkat agirliklarindan daha iyi. Sadece son katmanin dikkatine bakmak (scGPT
+     makalesindeki secim) en kotu dikkat okumasi oldu.
+   - En iyi yontemlerin bile guvendigi tahminlerin ~%45'i dogru kenar, ~%28'i ters yonlu kenar: korelasyon/dikkat
+     "iliski var" der ama "kim kimi kontrol ediyor" yonunu zayif verir.
+   - Geneformer tarzi model bu kucuk gen panellerinde (5-19 gen) hicbir sey ogrenemedi; bunun nedenleri README'de.
+   - Dikkat: SERGIO verisinde sadece TF'nin ifade seviyesine bakan "aptal" tahminci bile AUROC 0.83 aliyor
+     (cok ifade edilen TF'ler cok hedefe sahip). Bu yuzden o veride TF-bazli AUROC'a bakmak gerekir.
+   - Hibrit GNN: model gommeleri klasik ipuclarina ek bir bilgi katmadi (0.66, sadece klasik ipucu 0.69;
+     rastgele gommelerle 0.64). Yani bu kurulumda "temel model gommeleri faydali" sonucuna ULASILAMADI.
+
+6) NASIL CALISTIRILIR?
+     pip install -r requirements.txt
+     python -m pytest -q tests          # 23 test, ~20 sn
+     python run_all.py --quick          # kisa deneme (birkac dakika)
+     python run_all.py                  # tam deney (~1.5 saat, 4 CPU cekirdegi)
+   Ciktilar: results/RESULTS.txt (tum tablolar), results/figures/*.png (sekiller),
+   results/interactive_network.html (tarayicida acilan etkilesimli ag gorsellestirmesi).
+
+7) GOREV DAGILIMI (kodda karsiliklari)
+   Osman  - Veri ve klasik yontemler : grnfm/data/*, grnfm/baselines/classical.py, grnfm/evaluation/metrics.py
+   Emir   - Temel modeller           : grnfm/models/*, grnfm/grn/attention.py, grnfm/grn/perturbation.py
+   Bilge  - Hibrit model ve analiz   : grnfm/hybrid/gnn.py, grnfm/analysis/* (istatistik, yorum, etkilesimli ag)
+
+8) SINIRLAMALAR (kisaca)
+   Mini modeller + simulasyon verisi; kucuk gen panelleri; hibrit modelin egitim verisi az; DS2 (400 gen)
+   vaka calismasi sonucsuz. Ayrintilar README.txt bolum 0, 5 ve 7'de.

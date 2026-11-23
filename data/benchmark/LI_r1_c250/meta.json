@@ -1,0 +1,11 @@
+{
+ "name": "LI_r1_c250",
+ "family": "LI",
+ "kind": "boolode-synthetic",
+ "norm": "log1p",
+ "meta": {
+  "rep": 1,
+  "dropout": 0.0,
+  "simulator": "BoolODE-style"
+ }
+}

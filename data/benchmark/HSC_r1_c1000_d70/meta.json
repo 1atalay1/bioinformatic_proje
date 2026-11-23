@@ -1,0 +1,11 @@
+{
+ "name": "HSC_r1_c1000_d70",
+ "family": "HSC",
+ "kind": "boolode-curated",
+ "norm": "log1p",
+ "meta": {
+  "rep": 1,
+  "dropout": 0.7,
+  "simulator": "BoolODE-style"
+ }
+}

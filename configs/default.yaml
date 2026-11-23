@@ -1,0 +1,62 @@
+# Default configuration of the full benchmark (python run_all.py --config configs/default.yaml)
+seed: 0
+
+data:
+  synthetic: [LI, LL, CY, BF, BFC, TF]       # BEELINE synthetic networks (BoolODE-style simulation)
+  curated: [GSD, HSC, mCAD, VSC]             # BEELINE curated Boolean models
+  replicates: 3                              # independent simulations per network (also = number of CV folds of pre-training)
+  n_cells: 1000
+  sergio: {DS1: 3}                           # SERGIO 100-gene data sets (technical noise added)
+  sergio_cells: 1000
+  sergio_large: {DS2: 1}                     # 400-gene scalability case study (reduced method set)
+  sergio_dir: null                           # path to SERGIO 'data_sets' directory (or env SERGIO_DATA); null -> data/sergio_cache
+
+model:                                       # "mini" foundation models (same architecture family as scGPT / Geneformer)
+  d_model: 64
+  nlayers: 2
+  nhead: 4
+  d_hid: 128
+  dropout: 0.1
+  n_bins: 51
+  bin_mode: global                           # scGPT binning: global (small gene panels) | cell (official, many genes)
+
+pretrain:                                    # pooled pre-training on the replicates NOT evaluated (leave-replicate-out)
+  scgpt_epochs: 40
+  geneformer_epochs: 40
+  max_cells_per_dataset: 600
+  patience: 15
+
+finetune:                                    # per-data-set training ("scratch") and short fine-tuning ("pretrained_ft")
+  scratch_epochs: 100
+  scratch_min_steps: 1000                    # data sets with few cells get more epochs: same optimiser-step budget
+  ft_epochs: 15
+  ft_min_steps: 100
+  ft_lr_scale: 0.25
+  patience: 10000                            # fixed budget; validation loss is only monitored
+
+regimes: [random, scratch, pretrained, pretrained_ft]
+
+extraction:
+  attn_max_cells: 500
+  pert_max_cells: 300
+  pert_masks: 8
+  pert_mask_ratio: 0.4
+
+baselines:
+  genie3_trees: 300
+  grnboost_estimators: 500
+  random_draws: 50
+
+hybrid:                                      # leave-family-out transfer within one pretraining fold
+  hidden: 64
+  epochs: 150
+  seeds: 3                                   # independent initialisations averaged per prediction
+  knn: 4
+
+sweep:                                       # "under which conditions?" -- data size and dropout
+  families: [LI, CY, BF, HSC]
+  n_cells: [100, 250, 500, 1000, 2000]
+  dropout: [0.0, 0.3, 0.5, 0.7]
+  replicates: 2
+
+n_workers: 4

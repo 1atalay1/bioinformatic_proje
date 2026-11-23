@@ -1,0 +1,11 @@
+{
+ "name": "CY_r1_c1000",
+ "family": "CY",
+ "kind": "boolode-synthetic",
+ "norm": "log1p",
+ "meta": {
+  "rep": 1,
+  "dropout": 0.0,
+  "simulator": "BoolODE-style"
+ }
+}

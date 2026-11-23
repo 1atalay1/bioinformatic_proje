@@ -1,0 +1,33 @@
+# Smoke-test configuration (a few minutes): python run_all.py --quick --workdir /tmp/grn_quick
+data:
+  synthetic: [LI, BF]
+  curated: [GSD]
+  replicates: 3
+  n_cells: 500
+  sergio: {}
+  sergio_large: {}
+pretrain:
+  scgpt_epochs: 6
+  geneformer_epochs: 6
+  max_cells_per_dataset: 300
+finetune:
+  scratch_epochs: 8
+  scratch_min_steps: 0
+  ft_epochs: 3
+  ft_min_steps: 0
+extraction:
+  attn_max_cells: 150
+  pert_max_cells: 80
+  pert_masks: 3
+baselines:
+  genie3_trees: 50
+  grnboost_estimators: 100
+  random_draws: 5
+hybrid:
+  epochs: 40
+  seeds: 1
+sweep:
+  families: [LI]
+  n_cells: [100, 500]
+  dropout: [0.0, 0.5]
+  replicates: 1
