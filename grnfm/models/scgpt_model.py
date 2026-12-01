@@ -185,7 +185,11 @@ def load_official_scgpt(model_dir: str, device: str = "cpu"):
     vocab = json.load(open(os.path.join(model_dir, "vocab.json")))
     if args.get("input_emb_style", "continuous") != "continuous":
         raise NotImplementedError("only the 'continuous' value encoder of the released scGPT checkpoints is implemented")
-    state = torch.load(os.path.join(model_dir, "best_model.pt"), map_location=device)
+    ckpt = os.path.join(model_dir, "best_model.pt")
+    try:                                         # plain state dict of tensors: safe loading (default in torch >= 2.6)
+        state = torch.load(ckpt, map_location="cpu", weights_only=True)
+    except Exception:                            # checkpoint that pickles other objects (only for trusted files)
+        state = torch.load(ckpt, map_location="cpu", weights_only=False)
     state = state.get("model_state_dict", state)
     model = ScGPT(ntoken=len(vocab), d_model=args["embsize"], nhead=args["nheads"], d_hid=args["d_hid"],
                   nlayers=args["nlayers"], dropout=args.get("dropout", 0.2), pad_id=vocab.get("<pad>", 0),
@@ -205,4 +209,6 @@ def load_official_scgpt(model_dir: str, device: str = "cpu"):
     keep = {k: v for k, v in conv.items() if k in own and own[k].shape == v.shape}
     missing = [k for k in own if k not in keep]
     model.load_state_dict(keep, strict=False)
+    # checkpoint parts this read-out does not use (e.g. mvc_decoder / cls_decoder heads) - for the run log
+    model.unused_checkpoint_keys = sorted(k for k in conv if k not in keep)
     return model.to(device), vocab, model.n_bins, missing

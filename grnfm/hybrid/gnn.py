@@ -7,8 +7,9 @@ Prior graph  undirected k-nearest-neighbour graph built from the *unsupervised* 
              (GENIE3 / GRNBoost2 / Pearson) -- no reference-network information enters the graph
 Encoder    two GCN layers  h <- ReLU(A_hat h W)       (dense implementation, no torch-geometric needed)
 Decoder    score(i -> j) = MLP([ z_src(i) | z_tgt(j) | z_src(i) * z_tgt(j) | edge-prior features(i, j) ])
-           where the edge-prior features are the rank-normalised scores of the classical methods and of the
-           foundation-model read-outs for that pair.
+           where the edge-prior features are the rank-normalised scores of the classical methods (Pearson, MI,
+           GENIE3, GRNBoost2) for that pair, plus - if ``hybrid.fm_edge_priors`` lists them in the config - the
+           foundation-model read-outs (attention / perturbation).  The shipped results use the classical ones only.
 
 Evaluation: LEAVE-FAMILY-OUT transfer.  Within one replicate index (= one pretrained foundation-model fold, so all
 embeddings live in the same space) the network is trained on the labelled graphs of the OTHER network families

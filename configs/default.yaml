@@ -52,6 +52,8 @@ hybrid:                                      # leave-family-out transfer within 
   epochs: 150
   seeds: 3                                   # independent initialisations averaged per prediction
   knn: 4
+  fm_edge_priors: []                         # FM read-outs added to the classical edge features, e.g.
+                                             # [scGPT_pretrained_attn, scGPT_pretrained_pert] (empty = shipped results)
 
 sweep:                                       # "under which conditions?" -- data size and dropout
   families: [LI, CY, BF, HSC]

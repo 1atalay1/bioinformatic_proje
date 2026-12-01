@@ -316,7 +316,10 @@ def _build_graph(name, cfg, root, emb_regime="pretrained"):
     z = np.load(os.path.join(P["scores"], f"{name}.npz"))
     tf_idx, truth, mask = ds.tf_idx, ds.truth_matrix(), ds.candidate_mask()
     prior = [z[f"S|{m}"] for m in CLASSICAL_PRIORS]
-    edge = np.stack([rank_normalise(S, mask) for S in prior], -1)
+    # optional foundation-model read-outs as additional edge features (hybrid.fm_edge_priors, e.g.
+    # [scGPT_pretrained_attn, scGPT_pretrained_pert]); the random-embedding control uses the random-init read-outs
+    fm_prior = [z[f"S|{m.replace('pretrained', emb_regime)}"] for m in cfg["hybrid"].get("fm_edge_priors") or []]
+    edge = np.stack([rank_normalise(S, mask) for S in prior + fm_prior], -1)
     X = ds.logX
     stats = np.stack([X.mean(0), X.std(0), (ds.X == 0).mean(0)], 1)
     A = gnn.build_prior_graph(prior, tf_idx, ds.n_genes, k=cfg["hybrid"]["knn"])

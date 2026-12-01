@@ -64,3 +64,133 @@ def test_run_official_geneformer_on_mock(tmp_path):
     assert info["genes_kept"] == ds.n_genes
     for S in scores.values():
         assert S.shape == (len(sub.tfs), sub.n_genes) and np.isfinite(S).all()
+
+
+# ------------------------------------------------------------------ tokenizer / read-outs for released checkpoints
+def _mock_gf_dicts(tmp, symbols, special=False):
+    ens = {s: f"ENSG{i:05d}" for i, s in enumerate(symbols)}
+    tok = {"<pad>": 0, "<mask>": 1, **({"<cls>": 2, "<eos>": 3} if special else {})}
+    off = len(tok)
+    tok.update({e: i + off for i, e in enumerate(ens.values())})
+    med = {e: 1.0 + 0.1 * i for i, e in enumerate(ens.values())}
+    paths = [os.path.join(tmp, f) for f in ("tok.pkl", "med.pkl", "name.pkl")]
+    for p, obj in zip(paths, (tok, med, ens)):
+        pickle.dump(obj, open(p, "wb"))
+    return paths, tok
+
+
+def test_tokenizer_mouse_symbols_orthologs_context_and_special_tokens(tmp_path):
+    from grnfm.models.geneformer_model import CONTEXT_POS, SPECIAL_POS, GeneformerTokenizer
+    paths, tok = _mock_gf_dicts(str(tmp_path), ["SOX2", "TP53", "GAPDH", "NANOG"], special=True)
+    tk = GeneformerTokenizer(*paths, max_len=16, ortholog_map={"Trp53": "TP53"})
+    assert tk.special and tk.ensembl("Sox2") == "ENSG00000" and tk.ensembl("Trp53") == "ENSG00001"
+    assert tk.ensembl("ENSG00002") == "ENSG00002" and tk.ensembl("Unknown1") is None
+    genes = ["Sox2", "Trp53", "Gapdh", "Nanog", "Unknown1"]
+    X = np.array([[5.0, 0.0, 50.0, 1.0, 9.0], [0.0, 2.0, 30.0, 0.0, 9.0]])
+    seqs, poss, keep = tk.encode_with_positions(X, genes, panel=["Trp53", "Sox2", "Unknown1"])
+    assert keep == [0, 1]                                         # Unknown1 is not in the model's vocabulary
+    assert seqs[0][0] == tok["<cls>"] and seqs[0][-1] == tok["<eos>"]
+    assert poss[0][0] == SPECIAL_POS and poss[0][-1] == SPECIAL_POS
+    body = poss[0][1:-1]                                           # cell 0: GAPDH > SOX2 > NANOG (Trp53 not expressed)
+    assert list(body) == [CONTEXT_POS, 1, CONTEXT_POS] and list(poss[1][1:-1]) == [CONTEXT_POS, 0]
+    # V1 behaviour (no special tokens, panel = all genes) is unchanged: positions index the kept genes
+    tk1 = GeneformerTokenizer(*paths, max_len=16, special_tokens=False)
+    s1, p1, k1 = tk1.encode_with_positions(X, genes)
+    assert k1 == [0, 2, 3] and all((p >= 0).all() for p in p1) and list(p1[0]) == [1, 0, 2]
+
+
+def _gf_enc_with_context(li, tmp_path):
+    """Geneformer encoding of ``li`` whose cells also carry context tokens (-1) and <cls>/<eos> (-2)."""
+    from grnfm.models.geneformer_model import GeneformerTokenizer
+    from grnfm.models.pretrain import EncodedDataset
+    ctx = [f"CTX{i}" for i in range(4)]
+    paths, _ = _mock_gf_dicts(str(tmp_path), list(li.genes) + ctx, special=True)
+    tk = GeneformerTokenizer(*paths, max_len=64)
+    rng = np.random.default_rng(0)
+    X = np.concatenate([li.X, rng.poisson(3.0, size=(li.n_cells, len(ctx)))], 1)
+    seqs, poss, keep = tk.encode_with_positions(X, list(li.genes) + ctx, panel=li.genes)
+    assert keep == list(range(li.n_genes))
+    assert all((p == -1).any() and p[0] == -2 and p[-1] == -2 for p in poss)
+    return EncodedDataset(li.name, li.family, li.genes, np.zeros(li.n_genes, int), seqs=seqs, gf_pos=poss)
+
+
+def test_geneformer_readouts_skip_context_and_special_tokens(li, tmp_path):
+    from grnfm.grn import attention as A, embeddings as E, perturbation as PT
+    from grnfm.models.geneformer_model import make_mini_geneformer
+    enc = _gf_enc_with_context(li, tmp_path)
+    g = make_mini_geneformer(li.n_genes + 8, 32, 2, 4, 64, 64).eval()
+    Ag = A.extract_geneformer_attention(g, enc, max_cells=40)
+    assert Ag.shape == (2, 4, li.n_genes, li.n_genes) and np.isfinite(Ag).all()
+    assert (Ag.sum((0, 1)) > 0).all()                       # every panel pair was seen (context dropped, not panel)
+    for null in ("none", "position_matched"):
+        S = PT.geneformer_perturbation(g, enc, li.tf_idx, max_cells=30, null=null)
+        assert S.shape == (len(li.tf_idx), li.n_genes) and np.isfinite(S).all()
+    emb = E.geneformer_gene_embeddings(g, enc, max_cells=30, layer=-2)
+    assert emb.shape == (li.n_genes, 32) and np.isfinite(emb).all()
+
+
+def test_position_matched_null_cancels_a_purely_positional_model(li):
+    """With token identity switched off the deletion shift is pure position artefact: raw > 0, corrected == 0."""
+    from grnfm.grn import perturbation as PT
+    from grnfm.models import pretrain as P
+    vs, vg = P.build_vocab([li])
+    enc = P.encode_dataset(li, vs, vg)
+    g = P.new_geneformer(vg, seed=0).eval()
+    g.bert.embeddings.word_embeddings.weight.data.zero_()
+    raw = PT.geneformer_perturbation(g, enc, li.tf_idx, max_cells=60)
+    cor = PT.geneformer_perturbation(g, enc, li.tf_idx, max_cells=60, null="position_matched")
+    assert raw.max() > 1e-4 and np.abs(cor).max() < 1e-6
+
+
+def test_readouts_do_not_depend_on_batch_size_and_tf_rows(li):
+    from grnfm.grn import attention as A, embeddings as E, perturbation as PT
+    from grnfm.models import pretrain as P
+    vs, vg = P.build_vocab([li])
+    enc = P.encode_dataset(li, vs, vg)
+    m = P.new_scgpt(vs, seed=0).eval()
+    a1 = A.extract_scgpt_attention(m, enc, "full", max_cells=50)
+    a2 = A.extract_scgpt_attention(m, enc, "full", max_cells=50, batch_size=7)
+    assert np.allclose(a1, a2, atol=1e-12)
+    full, _ = PT.scgpt_perturbation(m, enc, li.tf_idx, max_cells=40, n_masks=2)
+    part, _ = PT.scgpt_perturbation(m, enc, li.tf_idx, max_cells=40, n_masks=2, tf_rows=[0, 2])
+    assert np.array_equal(part[[0, 2]], full[[0, 2]]) and not part[1].any()
+    g = P.new_geneformer(vg, seed=0).eval()
+    e1 = E.geneformer_gene_embeddings(g, enc, max_cells=50)
+    e2 = E.geneformer_gene_embeddings(g, enc, max_cells=50, batch_size=9)
+    assert np.allclose(e1, e2, atol=1e-5)
+
+
+def test_run_official_fm_script_end_to_end(tmp_path):
+    """Mock BEELINE archive + mock scGPT + mock Geneformer (V2-style special tokens): common panel, all outputs."""
+    import subprocess
+    import sys
+    import pandas as pd
+    from grnfm.models.geneformer_model import make_mini_geneformer
+    from test_real_data import GENES, TFS, make_mock_beeline
+    root = make_mock_beeline(str(tmp_path / "beeline"))
+    allg = TFS + GENES + ["ZERO1"]
+    sd = tmp_path / "scgpt"
+    sd.mkdir()
+    _mock_scgpt_dir(str(sd), [g for g in allg if g != "G5"])              # scGPT does not know G5
+    paths, tok = _mock_gf_dicts(str(tmp_path), [g for g in allg if g != "G7"], special=True)   # Geneformer: no G7
+    make_mini_geneformer(len(tok), 32, 2, 4, 64, 64).save_pretrained(str(tmp_path / "gf"))
+    out = tmp_path / "out"
+    script = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "run_official_fm.py")
+    cmd = [sys.executable, script, "--beeline-root", root, "--dataset", "hHep", "--network", "STRING", "--n-top-genes", "10",
+           "--scgpt-dir", str(sd), "--geneformer-dir", str(tmp_path / "gf"), "--gf-token-dict", paths[0],
+           "--gf-median-dict", paths[1], "--gf-name-id-dict", paths[2], "--random-init-control", "--device", "cpu",
+           "--attn-cells", "40", "--pert-cells", "30", "--pert-masks", "2", "--genie3-trees", "20", "--n-jobs", "1",
+           "--out", str(out)]
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    name = "hHep_STRING_10"
+    df = pd.read_csv(out / f"{name}_metrics.csv")
+    want = {"scGPT_official_attn", "scGPT_official_pert", "scGPT_official_randinit_attn", "Geneformer_official_attn",
+            "Geneformer_official_pert", "Geneformer_official_randinit_pert", "genie3", "pearson", "tf_expression", "random"}
+    assert want <= set(df.method) and df.auroc.notna().all()
+    z = np.load(out / "scores" / f"{name}.npz")
+    genes = list(z["genes"])
+    assert "G5" not in genes and "G7" not in genes and len(genes) == 12          # 14 selected genes - G5 - G7
+    assert z["emb_scGPT_official"].shape == (12, 32) and z["emb_Geneformer_official"].shape == (12, 32)
+    back = D.load_dataset(str(out / "datasets" / name))
+    assert back.genes == genes and z["S|genie3"].shape == back.truth_matrix().shape

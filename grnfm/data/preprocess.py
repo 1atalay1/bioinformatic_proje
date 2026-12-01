@@ -22,6 +22,25 @@ def normalize_expression(X: np.ndarray, mode: str = "log1p") -> np.ndarray:
     raise ValueError(mode)
 
 
+def to_linear(X: np.ndarray, scale: str) -> np.ndarray:
+    """Undo a log(x + 1) transform (``scale`` = log2 | ln | log10); counts / linear values are returned unchanged.
+
+    Geneformer's rank-value encoding divides by the cell's total and by corpus medians, which is only meaningful on a
+    linear scale.  Negative values (e.g. scaled data) are set to 0 = not expressed."""
+    X = np.asarray(X, dtype=np.float64)
+    if scale in ("counts", "linear"):
+        out = X
+    elif scale == "log2":
+        out = np.exp2(X) - 1.0
+    elif scale == "ln":
+        out = np.expm1(X)
+    elif scale == "log10":
+        out = np.power(10.0, X) - 1.0
+    else:
+        raise ValueError(scale)
+    return np.clip(np.nan_to_num(out, nan=0.0), 0.0, None)
+
+
 # ------------------------------------------------------------------------------ scGPT
 def bin_values(logX: np.ndarray, n_bins: int = 51, mode: str = "global", edges: np.ndarray | None = None):
     """Discretise expression into ``n_bins`` integer bins (0 = not expressed, 1..n_bins-1 quantile bins).

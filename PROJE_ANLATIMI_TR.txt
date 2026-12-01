@@ -70,7 +70,7 @@
 
 6) NASIL CALISTIRILIR?
      pip install -r requirements.txt
-     python -m pytest -q tests          # 23 test, ~20 sn
+     python -m pytest -q tests          # 33 test, ~2-5 dk
      python run_all.py --quick          # kisa deneme (birkac dakika)
      python run_all.py                  # tam deney (~1.5 saat, 4 CPU cekirdegi)
    Ciktilar: results/RESULTS.txt (tum tablolar), results/figures/*.png (sekiller),

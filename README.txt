@@ -23,7 +23,7 @@ material (zenodo.org, huggingface.co, drive.google.com were blocked).  Consequen
     and NOT the question
         "does the released scGPT / Geneformer model contain regulatory knowledge?"
     The second question needs the real weights.  Everything required to ask it is implemented and tested
-    with mock checkpoints:  grnfm/models/official.py, scripts/run_official_fm.py, scripts/download_real_data.sh
+    with mock checkpoints:  grnfm/models/official.py, scripts/run_official_fm.py, scripts/download_real_data.py
     (section 6).  Please do not quote the mini-model numbers as results for the released models.
 
   * The REAL BEELINE experimental data sets (hESC, hHep, mDC, mESC, mHSC-*) and their ChIP-seq / STRING
@@ -99,8 +99,9 @@ Controls that make the claims interpretable (this is the heart of the design):
    analysis/figures.py, report.py   figures and the plain-text results report
    pipeline.py                 orchestration (multiprocessing)
  scripts/run_official_fm.py    run REAL scGPT / Geneformer checkpoints on any data set
- scripts/download_real_data.sh commands to fetch real BEELINE data + weights (needs internet)
- tests/                        23 unit / integration tests (pytest)
+ scripts/download_real_data.py fetches real BEELINE data + weights + orthologs (needs internet; .sh = wrapper)
+ notebooks/colab_real_models.ipynb   runs the released models on all real data sets on a Colab GPU
+ tests/                        33 unit / integration tests (pytest)
  data/benchmark/               every data set used (BEELINE format: ExpressionData.csv, refNetwork.csv, TFs.csv, ...)
  results/                      RESULTS.txt (all tables+statistics), figures/*.png, *.csv, interactive_network.html
 
@@ -109,7 +110,7 @@ Controls that make the claims interpretable (this is the heart of the design):
 ------------------------------------------------------------------------------------------------
    python -m venv venv && source venv/bin/activate
    pip install -r requirements.txt                 # CPU-only torch is enough
-   python -m pytest -q tests                       # ~20 s, 23 tests
+   python -m pytest -q tests                       # ~2-5 min, 33 tests
    python run_all.py --quick                       # smoke test, a few minutes, writes to /tmp/grn_quick
    python run_all.py                               # full benchmark (about 1.5-2 h on 4 CPU cores)
    python run_all.py --stage analysis              # rebuild tables/figures/report from saved results
@@ -265,19 +266,31 @@ OTHER replicates (leave-replicate-out).
       learn anything in 300 steps on 401-token cells (CPU budget), so this says nothing about how the approach scales.
 
 
-6. HOW TO RUN THE REAL PRETRAINED MODELS (needs internet; not possible in the build sandbox)
+6. HOW TO RUN THE REAL PRETRAINED MODELS (needs internet + a GPU: notebooks/colab_real_models.ipynb on Colab)
 ------------------------------------------------------------------------------------------------
-   1. bash scripts/download_real_data.sh external     # BEELINE data (Zenodo), Geneformer (HF), scGPT (Google Drive)
-   2. python scripts/run_official_fm.py --beeline-root external --dataset hESC --network ChIP-seq \
-         --scgpt-dir <scGPT_human dir with args.json, vocab.json, best_model.pt> \
-         --geneformer-dir <Geneformer-V1-10M> --gf-token-dict ... --gf-median-dict ... --gf-name-id-dict ...
-   The script applies exactly the same read-outs (attention: target query -> TF key, mean of layers/heads;
-   perturbation: scGPT value -> 0 on hidden genes, Geneformer token deletion) and prints AUROC / AUPR / EPR of
-   the real models next to the classical baselines on the same gene panel.
-   Caveats: (a) the scGPT adapter supports the 'continuous' value encoder of the released checkpoints, genes
-   outside the vocabulary are dropped; (b) the Geneformer adapter follows the V1 conventions (pad=0, mask=1, no
-   <cls>/<eos>, 2nd-to-last layer for embeddings) - V2 models need small changes; (c) real data are raw counts,
-   which Geneformer's tokenizer requires; (d) these two adapters are verified with mock checkpoints only.
+   1. python scripts/download_real_data.py --out external
+         BEELINE-data.zip + BEELINE-Networks.zip (Zenodo, md5-checked), Geneformer-V1-10M + gc30M dictionaries
+         (HuggingFace, selected files only), scGPT whole-human (Google Drive, gdown), MGI mouse/human orthologs
+   2. python scripts/run_official_fm.py --beeline-root external/BEELINE --dataset hESC --network ChIP-seq \
+         --scgpt-dir external/models/scGPT_human --geneformer-dir external/models/Geneformer/Geneformer-V1-10M \
+         --gf-dict-dir external/models/Geneformer/geneformer/gene_dictionaries_30m --random-init-control --device cuda
+      (mouse data sets: add --ortholog-map external/HOM_MouseHumanSequence.rpt)
+   What the script does:
+     * data: BEELINE's own gene selection (utils/generateExpInputs.py: Bonferroni p < 0.01, significant TFs +
+       the 500/1000 most variable non-TF genes) and BEELINE's TF-edge evaluation universe (BLEval/EarlyPrecision.py);
+       ExpressionData.csv holds log(TPM/FPKM+1) values, so no second normalisation (log2 assumed, --input-scale)
+     * one common gene panel = genes known to scGPT AND Geneformer; classical baselines and the node-level null
+       predictors run on the same panel
+     * scGPT: attention (target query -> TF key, mean of layers/heads) and value -> 0 knock-out on hidden genes
+     * Geneformer: every cell is rank-value encoded over its whole transcriptome (log values converted back to a
+       linear scale), read out on the panel; V2 dictionaries (<cls>/<eos>) are detected; deletion shifts are
+       null-corrected for the position artefact (control deletion of the neighbouring token, section 5.2)
+     * --random-init-control: the same read-outs on randomly initialised copies of both models
+     * outputs: metrics CSV, score matrices + gene embeddings (results/scores format, for the analysis / hybrid
+       GNN), the evaluated panel in BEELINE format, a run log incl. the checkpoint key check
+   Caveats: (a) only the 'continuous' value encoder of the released scGPT checkpoints is implemented; (b) scGPT
+   cells keep their zero-expression genes as bin 0 (dropping them per cell is not implemented); (c) the log base
+   of BEELINE's files is not documented - it only affects Geneformer's encoding.
 
 
 7. LIMITATIONS (please read before quoting numbers)

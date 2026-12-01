@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+# downloaded data / weights and real-model outputs (scripts/download_real_data.py, scripts/run_official_fm.py)
+external/
+results_official/

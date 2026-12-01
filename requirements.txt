@@ -1,13 +1,17 @@
-# tested with Python 3.13 (3.10+ should work)
-numpy>=2.0
-pandas>=2.2
+# Python 3.10 - 3.12.  Colab already has numpy / torch / transformers; `pip install -r requirements.txt` adds the rest.
+# Intel Macs: the last PyTorch wheel for macOS x86_64 is 2.2.2, which is built against NumPy 1.x -> NumPy < 2 there.
+numpy>=1.24,<2; sys_platform == "darwin" and platform_machine == "x86_64"
+numpy>=1.24; sys_platform != "darwin" or platform_machine != "x86_64"
+pandas>=2.0
 scipy>=1.11
 scikit-learn>=1.4
 joblib
-torch>=2.2          # CPU is enough; all models are small
-transformers>=4.40  # Geneformer-style BertForMaskedLM
+torch>=2.2           # CPU is enough for the mini models; the released checkpoints want a GPU (Colab T4)
+transformers>=4.40   # Geneformer-style BertForMaskedLM
+huggingface_hub      # selective download of the Geneformer weights / dictionaries
+gdown>=5             # scGPT weights are on Google Drive
 networkx>=3.0
 statsmodels>=0.14
 matplotlib>=3.8
 pyyaml
-pytest              # only for tests/
+pytest               # only for tests/

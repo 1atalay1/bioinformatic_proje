@@ -34,6 +34,10 @@ class GRNDataset:
     pseudotime: np.ndarray | None = None
     norm: str = "log1p"               # normalisation used for model input
     meta: dict = field(default_factory=dict)
+    # optional full transcriptome of the same cells (real data only): Geneformer ranks a cell over *all* its genes,
+    # not only over the evaluated panel.  Not written by save_dataset.
+    X_context: np.ndarray | None = None
+    context_genes: list | None = None
 
     # ---------------------------------------------------------------- derived views
     @property
@@ -69,12 +73,24 @@ class GRNDataset:
         return M
 
     def candidate_mask(self) -> np.ndarray:
-        """Boolean (n_tf x n_gene) mask of evaluable pairs (no self loops)."""
+        """Boolean (n_tf x n_gene) mask of evaluable pairs (no self loops).
+
+        If ``meta`` holds ``eval_regulators`` / ``eval_targets`` (real BEELINE data, see :func:`load_beeline_real`)
+        the pairs are further restricted to that edge universe."""
         gi = self.gene_index
         mask = np.ones((len(self.tfs), self.n_genes), dtype=bool)
         for i, t in enumerate(self.tfs):
             mask[i, gi[t]] = False
+        regs, tgts = self.meta.get("eval_regulators"), self.meta.get("eval_targets")
+        if regs is not None:
+            mask &= np.isin(np.asarray(self.tfs, dtype=object), list(regs))[:, None]
+        if tgts is not None:
+            mask &= np.isin(np.asarray(self.genes, dtype=object), list(tgts))[None, :]
         return mask
+
+    def eval_tf_rows(self) -> np.ndarray:
+        """Positions (into ``tfs``) of the regulators that have at least one evaluable pair."""
+        return np.flatnonzero(self.candidate_mask().any(1))
 
     def summary(self) -> dict:
         M = self.truth_matrix()
@@ -87,8 +103,18 @@ class GRNDataset:
             return self
         idx = np.sort(np.random.default_rng(seed).choice(self.n_cells, n, replace=False))
         pt = None if self.pseudotime is None else self.pseudotime[idx]
+        ctx = None if self.X_context is None else self.X_context[idx]
         return GRNDataset(self.name, self.family, self.kind, self.genes, self.X[idx], self.tfs, self.truth, pt,
-                          self.norm, dict(self.meta))
+                          self.norm, dict(self.meta), ctx, self.context_genes)
+
+    def subset_genes(self, keep: list[int]) -> "GRNDataset":
+        """Data set restricted to the genes at positions ``keep`` (TFs and reference edges follow)."""
+        genes = [self.genes[i] for i in keep]
+        gs = set(genes)
+        tfs = [t for t in self.tfs if t in gs]
+        truth = self.truth[self.truth.Gene1.isin(tfs) & self.truth.Gene2.isin(gs)]
+        return GRNDataset(self.name, self.family, self.kind, genes, self.X[:, keep], tfs, truth, self.pseudotime,
+                          self.norm, dict(self.meta), self.X_context, self.context_genes)
 
 
 # --------------------------------------------------------------------------------- I/O
@@ -137,53 +163,152 @@ def load_beeline_dir(d: str, name: str | None = None, family: str | None = None)
                       expr.index.tolist(), truth, pt)
 
 
+# ------------------------------------------------------------------ real BEELINE experimental data (Zenodo)
+BEELINE_DATASETS = ("hESC", "hHep", "mDC", "mESC", "mHSC-E", "mHSC-GM", "mHSC-L")
+BEELINE_NETWORKS = ("ChIP-seq", "Non-specific-ChIP-seq", "STRING", "lofgof")
+# cell-type specific ChIP-seq networks as named in BEELINE-Networks.zip (hHep uses the HepG2 cell line; the three
+# mHSC data sets share one network)
+_CHIP_FILE = {"hESC": "hESC", "hHep": "HepG2", "mDC": "mDC", "mESC": "mESC",
+              "mHSC-E": "mHSC", "mHSC-GM": "mHSC", "mHSC-L": "mHSC"}
+
+
+def _find_file(root: str, rel: str) -> str:
+    """``root/rel`` or, if the archives were unpacked one level deeper, the unique ``root/**/rel`` (case-insensitive
+    on the last path component)."""
+    import glob
+    direct = os.path.join(root, rel)
+    if os.path.exists(direct):
+        return direct
+    head, tail = os.path.split(rel)
+    for d in [os.path.join(root, head)] + sorted(glob.glob(os.path.join(root, "**", head), recursive=True)):
+        if os.path.isdir(d):
+            for f in os.listdir(d):
+                if f.lower() == tail.lower():
+                    return os.path.join(d, f)
+    raise FileNotFoundError(f"{rel} not found under {root} (unpack BEELINE-data.zip and BEELINE-Networks.zip there)")
+
+
+def detect_expression_scale(values: np.ndarray, input_scale: str = "auto") -> str:
+    """'counts' for non-negative integer matrices, otherwise the log scale of log(x + 1) values.
+
+    BEELINE's ExpressionData.csv files are NOT raw counts: "if the publication did not provide normalized expression
+    values, we log-transformed the TPM or FPKM counts using a pseudocount of 1" (Pratapa et al. 2020, Methods).
+    The base of the logarithm is not stated; log2 is assumed unless ``input_scale`` says otherwise.  The base only
+    matters for Geneformer, which needs linear values (see :func:`grnfm.data.preprocess.to_linear`)."""
+    if input_scale != "auto":
+        return input_scale
+    v = values[np.isfinite(values)]
+    if v.size and v.min() >= 0 and np.allclose(v, np.round(v)) and v.max() > 30:
+        return "counts"
+    return "log2"
+
+
 def load_beeline_real(root: str, dataset: str = "hESC", network: str = "ChIP-seq", n_top_genes: int = 500,
-                      species: str | None = None) -> GRNDataset:
-    """Load one *real* BEELINE experimental data set from the Zenodo archive (doi:10.5281/zenodo.3701939).
+                      species: str | None = None, pval: float = 0.01, bonferroni: bool = True,
+                      eval_universe: str = "beeline", input_scale: str = "auto", keep_context: bool = True,
+                      verbose: bool = True) -> GRNDataset:
+    """Load one *real* BEELINE experimental data set (Zenodo doi:10.5281/zenodo.3701939).
 
-    Expected layout (as in the archive)::
+    Layout of the two archives (verified against Zenodo), both unpacked into ``root``::
 
-        <root>/inputs/scRNA-Seq/<dataset>/ExpressionData.csv     genes x cells
-        <root>/inputs/scRNA-Seq/<dataset>/GeneOrdering.csv       variance p-values (optional)
-        <root>/inputs/scRNA-Seq/<dataset>/PseudoTime.csv         (optional)
-        <root>/inputs/Networks/<human|mouse>/<dataset>-<network>-network.csv   (regulator,target)
-        <root>/inputs/Networks/<human|mouse>-tfs.csv
+        <root>/.../inputs/scRNA-Seq/<dataset>/ExpressionData.csv      genes x cells, log(TPM/FPKM + 1) values
+        <root>/.../inputs/scRNA-Seq/<dataset>/GeneOrdering.csv        col 1 = p-value, col 2 = variance
+        <root>/.../inputs/scRNA-Seq/<dataset>/PseudoTime.csv          (optional)
+        <root>/.../Networks/{human,mouse}-tfs.csv
+        <root>/.../Networks/human/{hESC,HepG2}-ChIP-seq-network.csv, Non-specific-ChIP-seq-network.csv, STRING-network.csv
+        <root>/.../Networks/mouse/{mDC,mESC,mHSC}-ChIP-seq-network.csv, Non-Specific-ChIP-seq-network.csv,
+                                  STRING-network.csv, mESC-lofgof-network.csv
 
-    ``network`` is one of ``ChIP-seq`` | ``Non-specific-ChIP-seq`` | ``STRING`` | ``lofgof``.  Following BEELINE,
-    the genes are the ``n_top_genes`` most variable ones plus all variable TFs.
-    """
+    Gene selection = BEELINE's ``utils/generateExpInputs.py``: genes sorted by p-value, kept if p < ``pval`` /
+    #genes (Bonferroni), all TFs that pass the cutoff, plus the ``n_top_genes`` non-TF genes with the highest
+    variance; the reference network is restricted to edges between selected genes (no self loops, no duplicates).
+
+    ``eval_universe``
+        ``"beeline"`` (default) - BEELINE's TF-edge universe (``BLEval/EarlyPrecision.py``): candidate pairs are
+            (regulators of the filtered reference network) x (genes of the filtered reference network).  Every such
+            regulator becomes a candidate regulator of the data set even if it is not on the TF list.
+        ``"all"`` - every (TF on the TF list) x (panel gene) pair.
+
+    The expression values are already log-scaled, so ``norm="none"`` (no second normalisation).  ``X_context``
+    holds the full transcriptome of the cells for Geneformer's rank-value encoding (``keep_context``)."""
+    if eval_universe not in ("beeline", "all"):
+        raise ValueError(eval_universe)
+    if network not in BEELINE_NETWORKS:
+        raise ValueError(f"network must be one of {BEELINE_NETWORKS}")
     species = species or ("human" if dataset.startswith("h") else "mouse")
-    sdir = os.path.join(root, "inputs", "scRNA-Seq", dataset)
-    expr = pd.read_csv(os.path.join(sdir, "ExpressionData.csv"), index_col=0)
+    log = print if verbose else (lambda *a, **k: None)
+    efile = _find_file(root, os.path.join("scRNA-Seq", dataset, "ExpressionData.csv"))
+    sdir = os.path.dirname(efile)
+    expr = pd.read_csv(efile, index_col=0)
+    expr.index = expr.index.astype(str)
+    expr = expr[~expr.index.duplicated()]
+    # ---- gene selection (BEELINE generateExpInputs.py)
     gof = os.path.join(sdir, "GeneOrdering.csv")
+    tfs_all = pd.read_csv(_find_file(root, os.path.join("Networks", f"{species}-tfs.csv"))).iloc[:, 0].astype(str)
+    tfs_all = set(tfs_all[tfs_all.isin(expr.index)])
     if os.path.exists(gof):
         go = pd.read_csv(gof, index_col=0)
-        pcol = [c for c in go.columns if "pval" in c.lower() or "p-val" in c.lower() or "p_val" in c.lower()]
-        order = go[pcol[0]].sort_values().index.tolist() if pcol else go.index.tolist()
-        var_genes = [g for g in order if g in expr.index]
+        go.index = go.index.astype(str)
+        go = go[go.index.isin(expr.index) & ~go.index.duplicated()]
+        go = go.sort_values(go.columns[0], kind="stable")
+        if pval:
+            cut = pval / len(go) if bonferroni else pval
+            go = go[go[go.columns[0]] < cut]
+        var_tfs = set(go.index) & tfs_all
+        rest = go.drop(index=list(var_tfs))
+        if len(rest.columns) >= 2:
+            rest = rest.sort_values(rest.columns[1], ascending=False, kind="stable")
+        else:
+            log("  GeneOrdering.csv has no variance column -> non-TF genes taken in p-value order")
+        others = list(rest.index[:n_top_genes])
     else:
-        var_genes = expr.var(axis=1).sort_values(ascending=False).index.tolist()
-    ndir = os.path.join(root, "inputs", "Networks")
-    tfs_all = pd.read_csv(os.path.join(ndir, f"{species}-tfs.csv")).iloc[:, 0].astype(str).tolist()
-    tf_set = set(tfs_all)
-    prefix = {"ChIP-seq": f"{dataset}-ChIP-seq-network.csv",
-              "Non-specific-ChIP-seq": "Non-specific-ChIP-seq-network.csv",
-              "STRING": f"STRING-network-{species}.csv" if species == "human" else "mouse-STRING-network.csv",
-              "lofgof": "mESC-lofgof-network.csv"}[network]
-    truth = pd.read_csv(os.path.join(ndir, species, prefix))
+        log("  WARNING: no GeneOrdering.csv -> genes ranked by variance, no significance filter")
+        order = expr.var(axis=1).sort_values(ascending=False, kind="stable").index
+        var_tfs = set(order) & tfs_all
+        others = [g for g in order if g not in var_tfs][:n_top_genes]
+    genes = sorted(set(others) | var_tfs)
+    # ---- reference network
+    fname = {"ChIP-seq": f"{_CHIP_FILE.get(dataset, dataset)}-ChIP-seq-network.csv",
+             "Non-specific-ChIP-seq": "Non-specific-ChIP-seq-network.csv",
+             "STRING": "STRING-network.csv",
+             "lofgof": "mESC-lofgof-network.csv"}[network]
+    if network == "lofgof" and dataset != "mESC":
+        raise ValueError("the lofgof reference network exists only for mESC")
+    truth = pd.read_csv(_find_file(root, os.path.join("Networks", species, fname)))
     truth = truth.rename(columns={truth.columns[0]: "Gene1", truth.columns[1]: "Gene2"})
-    truth["Type"] = truth.get("Type", "+")
-    genes = [g for g in var_genes if g in tf_set][:]
-    others = [g for g in var_genes if g not in tf_set][:n_top_genes]
-    genes = list(dict.fromkeys(genes + others))
-    tfs = [g for g in genes if g in tf_set]
-    truth = truth[truth["Gene1"].isin(tfs) & truth["Gene2"].isin(genes)].drop_duplicates(["Gene1", "Gene2"])
+    truth["Gene1"], truth["Gene2"] = truth["Gene1"].astype(str), truth["Gene2"].astype(str)
+    gs = set(genes)
+    truth = truth[truth.Gene1.isin(gs) & truth.Gene2.isin(gs) & (truth.Gene1 != truth.Gene2)]
+    truth = truth.drop_duplicates(["Gene1", "Gene2"]).reset_index(drop=True)
+    if "Type" not in truth.columns:
+        truth["Type"] = "+"
+    meta = dict(species=species, network=network, n_top_genes=n_top_genes, eval_universe=eval_universe,
+                n_variable_tfs=len(var_tfs))
+    if eval_universe == "beeline":
+        regs = set(truth.Gene1)
+        meta["eval_regulators"] = sorted(regs)
+        meta["eval_targets"] = sorted(regs | set(truth.Gene2))
+        tfs = [g for g in genes if g in var_tfs or g in regs]
+    else:
+        tfs = [g for g in genes if g in var_tfs]
+        truth = truth[truth.Gene1.isin(tfs)].reset_index(drop=True)
+    # ---- expression scale
+    scale = detect_expression_scale(expr.to_numpy(dtype=float), input_scale)
+    meta["input_scale"] = scale
+    norm = "cpm_log1p" if scale == "counts" else "none"     # log-scaled input must not be log-normalised again
     pt = None
     pf = os.path.join(sdir, "PseudoTime.csv")
     if os.path.exists(pf):
-        pt = pd.read_csv(pf, index_col=0).iloc[:, 0].to_numpy(dtype=float)
-    return GRNDataset(f"{dataset}_{network}", dataset, "real", genes, expr.loc[genes].to_numpy().T.copy(), tfs,
-                      truth, pt, "cpm_log1p" if species else "log1p", dict(species=species, network=network))
+        pt = pd.read_csv(pf, index_col=0).reindex(expr.columns).iloc[:, 0].to_numpy(dtype=float)
+    ds = GRNDataset(f"{dataset}_{network}_{n_top_genes}", dataset, "real", genes, expr.loc[genes].to_numpy(dtype=float).T.copy(),
+                    tfs, truth, pt, norm, meta,
+                    expr.to_numpy(dtype=float).T.copy() if keep_context else None,
+                    expr.index.tolist() if keep_context else None)
+    M = ds.candidate_mask()
+    log(f"  {ds.name}: {ds.n_cells} cells, {len(var_tfs)} significant TFs + {len(others)} genes = {ds.n_genes} genes; "
+        f"{len(tfs)} candidate regulators, {int(ds.truth_matrix()[M].sum())} reference edges in {int(M.sum())} "
+        f"evaluable pairs (density {ds.truth_matrix()[M].mean():.3f}); input scale: {scale}")
+    return ds
 
 
 # ----------------------------------------------------------------------- BoolODE builders
