@@ -172,20 +172,23 @@ _CHIP_FILE = {"hESC": "hESC", "hHep": "HepG2", "mDC": "mDC", "mESC": "mESC",
               "mHSC-E": "mHSC", "mHSC-GM": "mHSC", "mHSC-L": "mHSC"}
 
 
-def _find_file(root: str, rel: str) -> str:
-    """``root/rel`` or, if the archives were unpacked one level deeper, the unique ``root/**/rel`` (case-insensitive
-    on the last path component)."""
+def _find_file(root: str, *rels: str) -> str:
+    """First of the candidate paths ``root/rel`` that exists or, if the archives were unpacked one level deeper,
+    ``root/**/rel`` (case-insensitive on the file name)."""
     import glob
-    direct = os.path.join(root, rel)
-    if os.path.exists(direct):
-        return direct
-    head, tail = os.path.split(rel)
-    for d in [os.path.join(root, head)] + sorted(glob.glob(os.path.join(root, "**", head), recursive=True)):
-        if os.path.isdir(d):
-            for f in os.listdir(d):
-                if f.lower() == tail.lower():
-                    return os.path.join(d, f)
-    raise FileNotFoundError(f"{rel} not found under {root} (unpack BEELINE-data.zip and BEELINE-Networks.zip there)")
+    for rel in rels:
+        direct = os.path.join(root, rel)
+        if os.path.exists(direct):
+            return direct
+    for rel in rels:
+        head, tail = os.path.split(rel)
+        for d in [os.path.join(root, head)] + sorted(glob.glob(os.path.join(root, "**", head), recursive=True)):
+            if os.path.isdir(d):
+                for f in os.listdir(d):
+                    if f.lower() == tail.lower():
+                        return os.path.join(d, f)
+    raise FileNotFoundError(f"none of {list(rels)} found under {root} "
+                            "(unpack BEELINE-data.zip and BEELINE-Networks.zip there)")
 
 
 def detect_expression_scale(values: np.ndarray, input_scale: str = "auto") -> str:
@@ -214,7 +217,7 @@ def load_beeline_real(root: str, dataset: str = "hESC", network: str = "ChIP-seq
         <root>/.../inputs/scRNA-Seq/<dataset>/ExpressionData.csv      genes x cells, log(TPM/FPKM + 1) values
         <root>/.../inputs/scRNA-Seq/<dataset>/GeneOrdering.csv        col 1 = p-value, col 2 = variance
         <root>/.../inputs/scRNA-Seq/<dataset>/PseudoTime.csv          (optional)
-        <root>/.../Networks/{human,mouse}-tfs.csv
+        <root>/{human,mouse}-tfs.csv, README.txt                       (top level of BEELINE-Networks.zip)
         <root>/.../Networks/human/{hESC,HepG2}-ChIP-seq-network.csv, Non-specific-ChIP-seq-network.csv, STRING-network.csv
         <root>/.../Networks/mouse/{mDC,mESC,mHSC}-ChIP-seq-network.csv, Non-Specific-ChIP-seq-network.csv,
                                   STRING-network.csv, mESC-lofgof-network.csv
@@ -244,7 +247,9 @@ def load_beeline_real(root: str, dataset: str = "hESC", network: str = "ChIP-seq
     expr = expr[~expr.index.duplicated()]
     # ---- gene selection (BEELINE generateExpInputs.py)
     gof = os.path.join(sdir, "GeneOrdering.csv")
-    tfs_all = pd.read_csv(_find_file(root, os.path.join("Networks", f"{species}-tfs.csv"))).iloc[:, 0].astype(str)
+    # the TF lists sit at the top of BEELINE-Networks.zip, next to the Networks/ folder (not inside it)
+    tfs_all = pd.read_csv(_find_file(root, f"{species}-tfs.csv", os.path.join("Networks", f"{species}-tfs.csv")))
+    tfs_all = tfs_all.iloc[:, 0].astype(str)
     tfs_all = set(tfs_all[tfs_all.isin(expr.index)])
     if os.path.exists(gof):
         go = pd.read_csv(gof, index_col=0)

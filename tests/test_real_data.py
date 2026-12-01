@@ -12,8 +12,10 @@ TFS = [f"TF{i}" for i in range(1, 7)]
 GENES = [f"G{i}" for i in range(1, 25)]
 
 
-def make_mock_beeline(root, n_cells=120, seed=0, mouse=False):
-    """Writes BEELINE-data/inputs/scRNA-Seq/<set>/ (one level deeper than root, as after unzipping) + Networks/."""
+def make_mock_beeline(root, n_cells=120, seed=0, mouse=False, tfs_in_networks=False):
+    """Layout of the Zenodo archives unpacked into ``root``: BEELINE-data/inputs/scRNA-Seq/<set>/ (one level deeper)
+    and, from BEELINE-Networks.zip, Networks/{human,mouse}/*.csv plus {human,mouse}-tfs.csv and README.txt at the top
+    level (next to Networks/, not inside it)."""
     rng = np.random.default_rng(seed)
     sets = ["mHSC-E"] if mouse else ["hHep", "hESC"]
     genes = ([g.capitalize() for g in TFS + GENES] if mouse else TFS + GENES) + ["ZERO1"]
@@ -33,7 +35,9 @@ def make_mock_beeline(root, n_cells=120, seed=0, mouse=False):
     nd = os.path.join(root, "Networks")
     os.makedirs(os.path.join(nd, sp), exist_ok=True)
     cap = (lambda g: g.capitalize()) if mouse else (lambda g: g)
-    pd.DataFrame({"TF": [cap(t) for t in TFS]}).to_csv(os.path.join(nd, f"{sp}-tfs.csv"), index=False)
+    tf_dir = nd if tfs_in_networks else root
+    pd.DataFrame({"TF": [cap(t) for t in TFS]}).to_csv(os.path.join(tf_dir, f"{sp}-tfs.csv"), index=False)
+    open(os.path.join(root, "README.txt"), "w").write("BEELINE networks\n")
     edges = [("TF1", "G1"), ("TF1", "G2"), ("TF2", "G3"), ("TF5", "G1"), ("TF1", "G20"), ("G1", "G2"), ("TF2", "TF2"),
              ("TF1", "G1")]
     net = pd.DataFrame([(cap(a), cap(b)) for a, b in edges], columns=["Gene1", "Gene2"])
@@ -88,6 +92,9 @@ def test_network_file_names_of_the_zenodo_archive(tmp_path):
         assert ds.meta["species"] == "mouse" and ds.truth.shape[0] > 0
     with pytest.raises(ValueError):
         D.load_beeline_real(mroot, "mHSC-E", "lofgof", verbose=False)
+    assert os.path.exists(os.path.join(root, "human-tfs.csv"))           # top level, as in BEELINE-Networks.zip
+    alt = make_mock_beeline(str(tmp_path / "alt"), tfs_in_networks=True)  # also accepted inside Networks/
+    assert D.load_beeline_real(alt, "hHep", "ChIP-seq", n_top_genes=10, verbose=False).n_genes == 14
 
 
 def test_saved_real_dataset_keeps_the_universe(tmp_path):
