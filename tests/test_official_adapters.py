@@ -236,3 +236,58 @@ def test_analyze_official_end_to_end(tmp_path):
     assert '"hideMissed":true' in html and '"ntruth":' in html and "hESC_ChIP-seq_10" in html
     top = pd.read_csv(an / "top_edges.csv")
     assert top.groupby(["dataset", "method"]).size().max() <= 20 and top.in_reference.dtype == bool
+
+
+def test_networks_scored_together_equal_separate_runs_and_resume_from_cache(tmp_path):
+    """--networks runs the models once on the union of regulators: per-network scores and metrics must equal separate
+    runs, also when the networks have different regulators; a restarted run reuses the cached steps."""
+    import subprocess
+    import sys
+    import pandas as pd
+    from grnfm.models.geneformer_model import make_mini_geneformer
+    from test_real_data import GENES, TFS, make_mock_beeline
+    root = make_mock_beeline(str(tmp_path / "beeline"))
+    # STRING gets other regulators than ChIP-seq, incl. a non-TF gene (BEELINE's edge universe allows that)
+    pd.DataFrame([("TF3", "G4"), ("TF3", "G6"), ("TF4", "G2"), ("G3", "G8"), ("TF1", "G9")],
+                 columns=["Gene1", "Gene2"]).to_csv(os.path.join(root, "Networks", "human", "STRING-network.csv"), index=False)
+    allg = TFS + GENES + ["ZERO1"]
+    sd = tmp_path / "scgpt"
+    sd.mkdir()
+    _mock_scgpt_dir(str(sd), allg)
+    paths, tok = _mock_gf_dicts(str(tmp_path), allg)
+    make_mini_geneformer(len(tok), 32, 2, 4, 64, 64).save_pretrained(str(tmp_path / "gf"))
+    script = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "run_official_fm.py")
+
+    def run(out, *nets, extra=()):
+        cmd = [sys.executable, script, "--beeline-root", root, "--dataset", "hESC", "--n-top-genes", "10",
+               "--scgpt-dir", str(sd), "--geneformer-dir", str(tmp_path / "gf"), "--gf-token-dict", paths[0],
+               "--gf-median-dict", paths[1], "--gf-name-id-dict", paths[2], "--device", "cpu", "--attn-cells", "30",
+               "--pert-cells", "20", "--pert-masks", "2", "--genie3-trees", "10", "--n-jobs", "1", "--out", str(out),
+               *(["--networks", *nets] if len(nets) > 1 else ["--network", nets[0]]), *extra]
+        r = subprocess.run(cmd, capture_output=True, text=True)
+        assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+        return r.stdout
+
+    sep, tog = tmp_path / "separate", tmp_path / "together"
+    run(sep, "ChIP-seq")
+    run(sep, "STRING")
+    log = run(tog, "ChIP-seq", "STRING", extra=["--skip-existing"])
+    assert "models are run once for 2 networks" in log
+    for name in ("hESC_ChIP-seq_10", "hESC_STRING_10"):
+        a, b = np.load(sep / "scores" / f"{name}.npz"), np.load(tog / "scores" / f"{name}.npz")
+        assert list(a["tfs"]) == list(b["tfs"]) and sorted(a.files) == sorted(b.files)
+        for k in a.files:
+            if a[k].dtype.kind == "f":
+                assert np.allclose(a[k], b[k], atol=1e-5), (name, k)
+        ma = pd.read_csv(sep / f"{name}_metrics.csv").set_index("method").auroc
+        mb = pd.read_csv(tog / f"{name}_metrics.csv").set_index("method").auroc
+        assert np.allclose(ma, mb.loc[ma.index], atol=1e-6, equal_nan=True), name
+    tfs_c, tfs_s = (list(np.load(tog / "scores" / f"{n}.npz")["tfs"]) for n in ("hESC_ChIP-seq_10", "hESC_STRING_10"))
+    assert tfs_c != tfs_s and "G3" in tfs_s                         # the networks really have different regulators
+    # finished: a repeated call does nothing; interrupted after the model steps: they come from the cache
+    assert "all done before, skipped" in run(tog, "ChIP-seq", "STRING", extra=["--skip-existing"])
+    before = pd.read_csv(tog / "hESC_STRING_10_metrics.csv")
+    os.remove(tog / "hESC_STRING_10_metrics.csv")
+    log = run(tog, "ChIP-seq", "STRING", extra=["--skip-existing"])
+    assert "scGPT: loaded from cache" in log and "Geneformer: loaded from cache" in log
+    assert np.allclose(before.auroc, pd.read_csv(tog / "hESC_STRING_10_metrics.csv").auroc, equal_nan=True)

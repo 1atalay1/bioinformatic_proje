@@ -276,6 +276,9 @@ OTHER replicates (leave-replicate-out).
          --scgpt-dir external/models/scGPT_human --geneformer-dir external/models/Geneformer/Geneformer-V1-10M \
          --gf-dict-dir external/models/Geneformer/geneformer/gene_dictionaries_30m --random-init-control --device cuda
       (mouse data sets: add --ortholog-map external/HOM_MouseHumanSequence.rpt)
+      (all networks of a data set at once: --networks ChIP-seq Non-specific-ChIP-seq STRING --skip-existing; the
+       models run once per data set - same genes and cells - and every finished step is cached in
+       results_official/cache/, so an interrupted run resumes; the notebook has one cell per data set)
    3. python scripts/analyze_official.py --results results_official
          REPORT_official.txt (released weights vs untrained copy / GENIE3 / chance, by network and species, ranking),
          figures/real_*.png and interactive_network_real.html in results_official/analysis/
