@@ -53,13 +53,13 @@ const $=id=>document.getElementById(id), NS="http://www.w3.org/2000/svg";
 let cur, sim, tf={x:0,y:0,k:1};
 for(const n of Object.keys(D.datasets)){const o=document.createElement("option");o.value=n;o.textContent=n;$("ds").appendChild(o)}
 function setupMethods(){const d=D.datasets[$("ds").value];for(const id of ["method","method2"]){const s=$(id),keep=s.value;s.innerHTML=id=="method2"?'<option value="">(none)</option>':"";for(const m of Object.keys(d.methods)){const o=document.createElement("option");o.value=m;o.textContent=D.pretty[m]||m;s.appendChild(o)}if(keep&&d.methods[keep])s.value=keep}
- if(!$("method").value)$("method").value=Object.keys(d.methods)[0];$("k").max=Math.min(100,d.maxk);$("k").value=Math.min(d.truth.length,$("k").max)}
+ if(!$("method").value)$("method").value=Object.keys(d.methods)[0];$("k").max=Math.min(100,d.maxk);$("k").value=Math.min(d.ntruth??d.truth.length,$("k").max)}
 function edgesOf(d,m,k){return d.methods[m].slice(0,k)}
 function build(){const d=D.datasets[$("ds").value],k=+$("k").value;$("kv").textContent=k;
  const m=$("method").value,m2=$("method2").value;const truth=new Set(d.truth.map(e=>e[0]+">"+e[1]));
  const shown=edgesOf(d,m,k).map(e=>({s:e[0],t:e[1],w:e[2],tp:truth.has(e[0]+">"+e[1])}));
  let extra=[];if(m2){extra=edgesOf(d,m2,k).map(e=>({s:e[0],t:e[1],w:e[2],tp:truth.has(e[0]+">"+e[1]),alt:true}))}
- const predSet=new Set(shown.map(e=>e.s+">"+e.t));const missed=d.truth.filter(e=>!predSet.has(e[0]+">"+e[1])).map(e=>({s:e[0],t:e[1],w:0,miss:true,sign:e[2]}));
+ const predSet=new Set(shown.map(e=>e.s+">"+e.t));const missed=d.hideMissed?[]:d.truth.filter(e=>!predSet.has(e[0]+">"+e[1])).map(e=>({s:e[0],t:e[1],w:0,miss:true,sign:e[2]}));
  const names=new Set();[...shown,...extra,...missed].forEach(e=>{names.add(e.s);names.add(e.t)});
  const prev=cur?Object.fromEntries(cur.nodes.map(n=>[n.id,n])):{};const W=$("svg").clientWidth||800,H=$("svg").clientHeight||600;
  const nodes=[...names].map((id,i)=>prev[id]||{id,x:W/2+Math.cos(i*2.4)*W*0.38*(0.4+0.6*Math.random()),y:H/2+Math.sin(i*2.4)*H*0.38*(0.4+0.6*Math.random()),vx:0,vy:0});
@@ -68,7 +68,7 @@ function build(){const d=D.datasets[$("ds").value],k=+$("k").value;$("kv").textC
  const links=[...shown,...extra,...missed].map(e=>({...e,a:idx[e.s],b:idx[e.t]}));
  cur={d,nodes,links,shown,m,k};stats(d,shown,missed,m);table(shown,truth);draw();relax(220)}
 function stats(d,shown,missed,m){const tp=shown.filter(e=>e.tp).length;const prec=shown.length?tp/shown.length:0;
- $("stats").innerHTML=`<b>${D.pretty[m]||m}</b> on <b>${$("ds").value}</b><br>${d.genes} genes · ${d.truth.length} true edges<br>top-${shown.length}: <b>${tp}</b> true / <b>${shown.length-tp}</b> false · precision <b>${(prec*100).toFixed(0)}%</b> · recall <b>${(tp/d.truth.length*100).toFixed(0)}%</b><br>AUROC <b>${(d.auroc[m]??NaN).toFixed(3)}</b> · AUPR ratio <b>${(d.aupr_ratio[m]??NaN).toFixed(2)}</b>`}
+ $("stats").innerHTML=`<b>${D.pretty[m]||m}</b> on <b>${$("ds").value}</b><br>${d.genes} genes · ${d.ntruth??d.truth.length} true edges${d.hideMissed?" (missed edges not drawn)":""}<br>top-${shown.length}: <b>${tp}</b> true / <b>${shown.length-tp}</b> false · precision <b>${(prec*100).toFixed(0)}%</b> · recall <b>${(tp/(d.ntruth??d.truth.length)*100).toFixed(0)}%</b><br>AUROC <b>${(d.auroc[m]??NaN).toFixed(3)}</b> · AUPR ratio <b>${(d.aupr_ratio[m]??NaN).toFixed(2)}</b>`}
 function table(shown,truth){const b=$("tbl").tBodies[0];b.innerHTML="";shown.forEach((e,i)=>{const r=b.insertRow();r.innerHTML=`<td>${i+1}</td><td>${e.s} → ${e.t}</td><td>${e.w.toFixed(3)}</td><td>${e.tp?"✓ true":"✗ false"}</td>`})}
 function el(n,a){const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);return e}
 function draw(){const g=$("edges"),gn=$("nodes"),gl=$("labels");g.innerHTML=gn.innerHTML=gl.innerHTML="";
@@ -104,7 +104,9 @@ setupMethods();build();
 def build_explorer(entries: list[dict], path: str):
     """entries: dicts with keys name, genes, tfs, truth (list of [reg, tgt, sign]), methods {name: S}, auroc{}, aupr_ratio{}, mask.
 
-    Only the top-100 edges per method are embedded."""
+    Only the top-100 edges per method are embedded.  Optional keys for large reference networks (real data):
+    ``ntruth`` (number of true edges, when ``truth`` lists only the ones needed to colour the predictions) and
+    ``hide_missed`` (do not draw the true edges missing from the top-k)."""
     data = {"datasets": {}, "pretty": {}}
     for e in entries:
         mask = e["mask"]
@@ -121,6 +123,10 @@ def build_explorer(entries: list[dict], path: str):
         data["datasets"][e["name"]] = dict(genes=len(e["genes"]), tfs=e["tfs"], truth=e["truth"], methods=methods, maxk=maxk,
                                            auroc={k: round(float(v), 4) for k, v in e["auroc"].items()},
                                            aupr_ratio={k: round(float(v), 4) for k, v in e["aupr_ratio"].items()})
+        if "ntruth" in e:
+            data["datasets"][e["name"]]["ntruth"] = int(e["ntruth"])
+        if e.get("hide_missed"):
+            data["datasets"][e["name"]]["hideMissed"] = True
     html = HTML.replace("__DATA__", json.dumps(data, separators=(",", ":")))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as fh:

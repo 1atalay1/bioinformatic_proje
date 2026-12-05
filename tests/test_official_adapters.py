@@ -194,3 +194,45 @@ def test_run_official_fm_script_end_to_end(tmp_path):
     assert z["emb_scGPT_official"].shape == (12, 32) and z["emb_Geneformer_official"].shape == (12, 32)
     back = D.load_dataset(str(out / "datasets" / name))
     assert back.genes == genes and z["S|genie3"].shape == back.truth_matrix().shape
+
+
+def test_analyze_official_end_to_end(tmp_path):
+    """Two mock runs of run_official_fm.py -> analyze_official.py: report, tables, figures and explorer."""
+    import subprocess
+    import sys
+    import pandas as pd
+    from grnfm.models.geneformer_model import make_mini_geneformer
+    from test_real_data import GENES, TFS, make_mock_beeline
+    root = make_mock_beeline(str(tmp_path / "beeline"))
+    allg = TFS + GENES + ["ZERO1"]
+    sd = tmp_path / "scgpt"
+    sd.mkdir()
+    _mock_scgpt_dir(str(sd), allg)
+    paths, tok = _mock_gf_dicts(str(tmp_path), allg)
+    make_mini_geneformer(len(tok), 32, 2, 4, 64, 64).save_pretrained(str(tmp_path / "gf"))
+    out = tmp_path / "out"
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    for ds_name, net in (("hHep", "STRING"), ("hESC", "ChIP-seq")):
+        cmd = [sys.executable, os.path.join(here, "scripts", "run_official_fm.py"), "--beeline-root", root,
+               "--dataset", ds_name, "--network", net, "--n-top-genes", "10", "--scgpt-dir", str(sd),
+               "--geneformer-dir", str(tmp_path / "gf"), "--gf-token-dict", paths[0], "--gf-median-dict", paths[1],
+               "--gf-name-id-dict", paths[2], "--random-init-control", "--device", "cpu", "--attn-cells", "30",
+               "--pert-cells", "20", "--pert-masks", "2", "--genie3-trees", "10", "--n-jobs", "1", "--out", str(out)]
+        r = subprocess.run(cmd, capture_output=True, text=True)
+        assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    r = subprocess.run([sys.executable, os.path.join(here, "scripts", "analyze_official.py"), "--results", str(out)],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    an = out / "analysis"
+    rep = (an / "REPORT_official.txt").read_text(encoding="utf-8")
+    assert "scGPT attention (released weights)" in rep and "(untrained copy)" in rep and "-mini" not in rep
+    allm = pd.read_csv(an / "metrics_official_all.csv")
+    assert set(allm.dataset) == {"hHep_STRING_10", "hESC_ChIP-seq_10"} and set(allm.network) == {"STRING", "ChIP-seq"}
+    pr = pd.read_csv(an / "released_vs_controls.csv")
+    assert {"scGPT_official_randinit_attn", "genie3", "random"} <= set(pr.b)
+    for f in ("real_auroc_summary.png", "real_heatmap_auroc.png", "real_released_vs_untrained_auroc.png"):
+        assert (an / "figures" / f).stat().st_size > 1000, f
+    html = (an / "interactive_network_real.html").read_text(encoding="utf-8")
+    assert '"hideMissed":true' in html and '"ntruth":' in html and "hESC_ChIP-seq_10" in html
+    top = pd.read_csv(an / "top_edges.csv")
+    assert top.groupby(["dataset", "method"]).size().max() <= 20 and top.in_reference.dtype == bool

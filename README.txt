@@ -100,6 +100,7 @@ Controls that make the claims interpretable (this is the heart of the design):
    pipeline.py                 orchestration (multiprocessing)
  scripts/run_official_fm.py    run REAL scGPT / Geneformer checkpoints on any data set
  scripts/download_real_data.py fetches real BEELINE data + weights + orthologs (needs internet; .sh = wrapper)
+ scripts/analyze_official.py   tables, tests, figures and network explorer from the real-model runs
  notebooks/colab_real_models.ipynb   runs the released models on all real data sets on a Colab GPU
  tests/                        33 unit / integration tests (pytest)
  data/benchmark/               every data set used (BEELINE format: ExpressionData.csv, refNetwork.csv, TFs.csv, ...)
@@ -275,6 +276,10 @@ OTHER replicates (leave-replicate-out).
          --scgpt-dir external/models/scGPT_human --geneformer-dir external/models/Geneformer/Geneformer-V1-10M \
          --gf-dict-dir external/models/Geneformer/geneformer/gene_dictionaries_30m --random-init-control --device cuda
       (mouse data sets: add --ortholog-map external/HOM_MouseHumanSequence.rpt)
+   3. python scripts/analyze_official.py --results results_official
+         REPORT_official.txt (released weights vs untrained copy / GENIE3 / chance, by network and species, ranking),
+         figures/real_*.png and interactive_network_real.html in results_official/analysis/
+   On Colab the private repository is cloned with a GitHub token stored as the Colab secret GH_TOKEN (see the notebook).
    What the script does:
      * data: BEELINE's own gene selection (utils/generateExpInputs.py: Bonferroni p < 0.01, significant TFs +
        the 500/1000 most variable non-TF genes) and BEELINE's TF-edge evaluation universe (BLEval/EarlyPrecision.py);

@@ -9,6 +9,10 @@ GROUP_COLORS = {
     "Geneformer-mini": "#6250d6",
     "hybrid GNN": "#e87ba4",
     "random": "#8a8985",
+    # released checkpoints (scripts/run_official_fm.py) - never shown in the same figure as the mini models
+    "scGPT": "#1baf7a",
+    "Geneformer": "#6250d6",
+    "untrained control": "#b9b8b2",
 }
 INK, INK2, GRID, SURFACE = "#0b0b0b", "#52514e", "#e4e3df", "#fcfcfb"
 
@@ -29,6 +33,8 @@ def group(method: str) -> str:
         return "co-expression"
     if method in ("genie3", "grnboost2"):
         return "tree ensemble"
+    if method.startswith(("scGPT_official", "Geneformer_official")):
+        return "untrained control" if "_randinit" in method else method.split("_", 1)[0]
     if method.startswith("scGPT"):
         return "scGPT-mini"
     if method.startswith("Geneformer"):
@@ -49,6 +55,9 @@ def pretty(method: str) -> str:
     parts = base.split("_", 1)
     if len(parts) == 2 and parts[0] in ("scGPT", "Geneformer"):
         regime, read = parts[1].rsplit("_", 1)
+        if regime.startswith("official"):        # released checkpoint, not a mini model
+            ctl = "untrained copy" if regime.endswith("randinit") else "released weights"
+            return f"{parts[0]} {_READ.get(read, read)} ({ctl})" + (f" [{var}]" if var else "")
         s = f"{parts[0]}-mini {_READ.get(read, read)} ({_REGIME.get(regime, regime)})"
         return s + (f" [{var}]" if var else "")
     return method
