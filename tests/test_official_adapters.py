@@ -99,6 +99,25 @@ def test_tokenizer_mouse_symbols_orthologs_context_and_special_tokens(tmp_path):
     assert k1 == [0, 2, 3] and all((p >= 0).all() for p in p1) and list(p1[0]) == [1, 0, 2]
 
 
+def test_tokenizer_genes_sharing_one_ensembl_id(tmp_path):
+    """Two mouse genes mapping to one human gene (``Tp53`` upper-cased, ``Trp53`` via the ortholog table): the panel
+    gene keeps the token even when the other gene comes first in the transcriptome, and of two panel genes only the
+    first is kept - exactly the genes the common panel (geneformer_known) keeps, so no panel gene goes missing."""
+    from grnfm.models.geneformer_model import CONTEXT_POS, GeneformerTokenizer
+    paths, tok = _mock_gf_dicts(str(tmp_path), ["SOX2", "TP53", "GAPDH"])
+    om = {"Trp53": "TP53"}
+    tk = GeneformerTokenizer(*paths, max_len=16, special_tokens=False, ortholog_map=om)
+    genes = ["Tp53", "Sox2", "Trp53", "Gapdh"]
+    assert tk.ensembl("Tp53") == tk.ensembl("Trp53") == "ENSG00001"
+    X = np.array([[100.0, 5.0, 0.0, 50.0], [100.0, 5.0, 7.0, 50.0]])
+    seqs, poss, keep = tk.encode_with_positions(X, genes, panel=["Sox2", "Trp53"])
+    assert keep == [0, 1] == official.geneformer_known(*paths, ["Sox2", "Trp53"], om)
+    assert list(poss[0]) == [CONTEXT_POS, 0]               # cell 0: GAPDH > SOX2; TP53 = Trp53's column = 0 -> absent
+    assert tok["ENSG00001"] in seqs[1] and 1 in poss[1]     # cell 1: Trp53 expressed -> its token, at panel position 1
+    panel = ["Trp53", "Tp53", "Sox2"]
+    assert tk.encode_with_positions(X, genes, panel=panel)[2] == official.geneformer_known(*paths, panel, om) == [0, 2]
+
+
 def _gf_enc_with_context(li, tmp_path):
     """Geneformer encoding of ``li`` whose cells also carry context tokens (-1) and <cls>/<eos> (-2)."""
     from grnfm.models.geneformer_model import GeneformerTokenizer

@@ -114,15 +114,21 @@ class GeneformerTokenizer:
         over all columns of X, as Geneformer uses the cell's total counts."""
         X = np.asarray(X, dtype=np.float64)
         ens = [self.ensembl(g) for g in genes]
-        ctx, seen = [], set()
-        for i, e in enumerate(ens):                     # first occurrence of every Ensembl id
-            if e is not None and e not in seen:
-                seen.add(e)
-                ctx.append(i)
         panel = list(genes) if panel is None else list(panel)
         gi = {}
         for i, g in enumerate(genes):
             gi.setdefault(g, i)
+        # one column per Ensembl id: two genes can map to one id (mouse genes -> one human ortholog).  A panel gene
+        # takes its id first (in panel order), every other id goes to its first gene; columns keep the gene order.
+        owner = {}
+        for g in panel:
+            i = gi.get(g)
+            if i is not None and ens[i] is not None:
+                owner.setdefault(ens[i], i)
+        for i, e in enumerate(ens):
+            if e is not None:
+                owner.setdefault(e, i)
+        ctx = sorted(owner.values())
         ctx_set = set(ctx)
         keep = [j for j, g in enumerate(panel) if g in gi and gi[g] in ctx_set]
         panel_pos = np.full(len(genes), CONTEXT_POS, dtype=np.int64)

@@ -59,8 +59,17 @@ def scgpt_known(model_dir: str, genes: list[str], ortholog_map: dict | None = No
 
 def geneformer_known(token_dict: str, median_dict: str, name_id_dict: str, genes: list[str],
                      ortholog_map: dict | None = None) -> list[int]:
+    """Indices of the genes Geneformer can read out: known to the model and, when several genes map to one Ensembl
+    id (mouse genes sharing a human ortholog), only the first - as :meth:`GeneformerTokenizer.encode_with_positions`
+    keeps them."""
     tk = GeneformerTokenizer(token_dict, median_dict, name_id_dict, ortholog_map=ortholog_map)
-    return [i for i, g in enumerate(genes) if tk.ensembl(g) is not None]
+    out, seen = [], set()
+    for i, g in enumerate(genes):
+        e = tk.ensembl(g)
+        if e is not None and e not in seen:
+            seen.add(e)
+            out.append(i)
+    return out
 
 
 def common_panel(ds: GRNDataset, scgpt_dir: str | None = None, gf_dicts: tuple | None = None,
