@@ -206,6 +206,26 @@ def detect_expression_scale(values: np.ndarray, input_scale: str = "auto") -> st
     return "log2"
 
 
+def _case_map(expr_genes: pd.Index, *name_lists: pd.Series):
+    """``None`` when the names of ``name_lists`` (TF list, network genes) match the expression data as written, as in
+    BEELINE (exact matching).  When a list matches far better ignoring upper/lower case (a data set spelling ``SOX2``,
+    the mouse TF list and networks ``Sox2``: exact matching finds nothing), a function giving each name in the
+    expression data's spelling (exact spelling first, then ignoring case; unknown names unchanged)."""
+    exact = set(expr_genes)
+    upper = {}
+    for g in expr_genes:
+        upper.setdefault(g.upper(), g)
+
+    def spell(g: str) -> str:
+        return g if g in exact else upper.get(g.upper(), g)
+
+    for names in name_lists:
+        n_exact, n_any = int(names.isin(exact).sum()), int(names.str.upper().isin(upper).sum())
+        if n_any > 2 * n_exact:
+            return spell
+    return None
+
+
 def load_beeline_real(root: str, dataset: str = "hESC", network: str = "ChIP-seq", n_top_genes: int = 500,
                       species: str | None = None, pval: float = 0.01, bonferroni: bool = True,
                       eval_universe: str = "beeline", input_scale: str = "auto", keep_context: bool = True,
@@ -248,9 +268,24 @@ def load_beeline_real(root: str, dataset: str = "hESC", network: str = "ChIP-seq
     # ---- gene selection (BEELINE generateExpInputs.py)
     gof = os.path.join(sdir, "GeneOrdering.csv")
     # the TF lists sit at the top of BEELINE-Networks.zip, next to the Networks/ folder (not inside it)
-    tfs_all = pd.read_csv(_find_file(root, f"{species}-tfs.csv", os.path.join("Networks", f"{species}-tfs.csv")))
-    tfs_all = tfs_all.iloc[:, 0].astype(str)
-    tfs_all = set(tfs_all[tfs_all.isin(expr.index)])
+    tf_list = pd.read_csv(_find_file(root, f"{species}-tfs.csv", os.path.join("Networks", f"{species}-tfs.csv")))
+    tf_list = tf_list.iloc[:, 0].astype(str)
+    fname = {"ChIP-seq": f"{_CHIP_FILE.get(dataset, dataset)}-ChIP-seq-network.csv",
+             "Non-specific-ChIP-seq": "Non-specific-ChIP-seq-network.csv",
+             "STRING": "STRING-network.csv",
+             "lofgof": "mESC-lofgof-network.csv"}[network]
+    if network == "lofgof" and dataset != "mESC":
+        raise ValueError("the lofgof reference network exists only for mESC")
+    truth = pd.read_csv(_find_file(root, os.path.join("Networks", species, fname)))
+    truth = truth.rename(columns={truth.columns[0]: "Gene1", truth.columns[1]: "Gene2"})
+    truth["Gene1"], truth["Gene2"] = truth["Gene1"].astype(str), truth["Gene2"].astype(str)
+    raw_names = dict(expression=list(expr.index[:5]), tf_list=list(tf_list[:5]), network=list(truth.Gene1[:5]))
+    spell = _case_map(expr.index, tf_list, pd.concat([truth.Gene1, truth.Gene2]).drop_duplicates())
+    if spell is not None:
+        log(f"  {dataset}: the expression data spell gene names in another case than the TF list / networks "
+            f"(e.g. {raw_names['expression'][:3]} vs {raw_names['tf_list'][:3]}) -> names matched ignoring case")
+        tf_list, truth["Gene1"], truth["Gene2"] = tf_list.map(spell), truth.Gene1.map(spell), truth.Gene2.map(spell)
+    tfs_all = set(tf_list[tf_list.isin(expr.index)])
     if os.path.exists(gof):
         go = pd.read_csv(gof, index_col=0)
         go.index = go.index.astype(str)
@@ -272,16 +307,7 @@ def load_beeline_real(root: str, dataset: str = "hESC", network: str = "ChIP-seq
         var_tfs = set(order) & tfs_all
         others = [g for g in order if g not in var_tfs][:n_top_genes]
     genes = sorted(set(others) | var_tfs)
-    # ---- reference network
-    fname = {"ChIP-seq": f"{_CHIP_FILE.get(dataset, dataset)}-ChIP-seq-network.csv",
-             "Non-specific-ChIP-seq": "Non-specific-ChIP-seq-network.csv",
-             "STRING": "STRING-network.csv",
-             "lofgof": "mESC-lofgof-network.csv"}[network]
-    if network == "lofgof" and dataset != "mESC":
-        raise ValueError("the lofgof reference network exists only for mESC")
-    truth = pd.read_csv(_find_file(root, os.path.join("Networks", species, fname)))
-    truth = truth.rename(columns={truth.columns[0]: "Gene1", truth.columns[1]: "Gene2"})
-    truth["Gene1"], truth["Gene2"] = truth["Gene1"].astype(str), truth["Gene2"].astype(str)
+    # ---- reference network (read above)
     gs = set(genes)
     truth = truth[truth.Gene1.isin(gs) & truth.Gene2.isin(gs) & (truth.Gene1 != truth.Gene2)]
     truth = truth.drop_duplicates(["Gene1", "Gene2"]).reset_index(drop=True)
@@ -297,6 +323,9 @@ def load_beeline_real(root: str, dataset: str = "hESC", network: str = "ChIP-seq
     else:
         tfs = [g for g in genes if g in var_tfs]
         truth = truth[truth.Gene1.isin(tfs)].reset_index(drop=True)
+    if not tfs:
+        raise ValueError(f"{dataset} / {network}: no regulator of the TF list or of the reference network is among the "
+                         f"{len(genes)} selected genes - do the gene names of the files match?  First names: {raw_names}")
     # ---- expression scale
     scale = detect_expression_scale(expr.to_numpy(dtype=float), input_scale)
     meta["input_scale"] = scale

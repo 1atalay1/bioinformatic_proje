@@ -73,7 +73,7 @@ class GeneformerTokenizer:
         self.sym_upper = {}
         for k, v in self.sym.items():
             self.sym_upper.setdefault(str(k).upper(), v)
-        self.ortholog_map = dict(ortholog_map or {})
+        self.ortholog_map = ortholog_map if ortholog_map is not None else {}   # keeps an OrthologMap's case-insensitive get
         self.max_len = max_len
         self.pad_id = self.tok.get("<pad>", PAD_ID)
         self.cls_id, self.eos_id = self.tok.get("<cls>"), self.tok.get("<eos>")
