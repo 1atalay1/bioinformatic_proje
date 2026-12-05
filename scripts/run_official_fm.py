@@ -166,7 +166,8 @@ def main():
     g = ap.add_argument_group("compute")
     g.add_argument("--device", default="auto", help="auto | cuda | cpu | mps")
     g.add_argument("--batch-size", type=int, default=8, help="cells per batch for attention / embeddings")
-    g.add_argument("--pert-batch-size", type=int, default=64, help="cells per batch for scGPT knock-outs")
+    g.add_argument("--pert-batch-size", type=int, default=64,
+                   help="cells per batch for scGPT knock-outs (the random masks depend on it: keep it fixed)")
     g.add_argument("--attn-cells", type=int, default=500)
     g.add_argument("--pert-cells", type=int, default=200)
     g.add_argument("--pert-masks", type=int, default=8)
@@ -225,7 +226,10 @@ def main():
 
     # ---- model read-outs on the union, one cached step per model
     cache = StageCache(os.path.join(a.out, "cache", U.name), enabled=not a.no_cache)
-    base_fp = [CACHE_VERSION, U.name, U.genes, U.tfs, U.eval_tf_rows().tolist(), ex, a.n_top_genes, a.eval_universe,
+    # batch_size (attention / embeddings / deletions) does not change the results (tests), so a cached step stays valid
+    # when it is changed, e.g. on a larger GPU; pert_batch_size does change the scGPT knock-out masks and is kept
+    ex_fp = dict(ex, batch_size=8)
+    base_fp = [CACHE_VERSION, U.name, U.genes, U.tfs, U.eval_tf_rows().tolist(), ex_fp, a.n_top_genes, a.eval_universe,
                a.input_scale, a.ortholog_map, a.gf_panel_only]
     fm_scores, embs, timing, minfo = {}, {}, {}, {}
     runs = [False, True] if a.random_init_control else [False]

@@ -288,6 +288,6 @@ def test_networks_scored_together_equal_separate_runs_and_resume_from_cache(tmp_
     assert "all done before, skipped" in run(tog, "ChIP-seq", "STRING", extra=["--skip-existing"])
     before = pd.read_csv(tog / "hESC_STRING_10_metrics.csv")
     os.remove(tog / "hESC_STRING_10_metrics.csv")
-    log = run(tog, "ChIP-seq", "STRING", extra=["--skip-existing"])
+    log = run(tog, "ChIP-seq", "STRING", extra=["--skip-existing", "--batch-size", "3"])   # e.g. a larger GPU
     assert "scGPT: loaded from cache" in log and "Geneformer: loaded from cache" in log
     assert np.allclose(before.auroc, pd.read_csv(tog / "hESC_STRING_10_metrics.csv").auroc, equal_nan=True)
