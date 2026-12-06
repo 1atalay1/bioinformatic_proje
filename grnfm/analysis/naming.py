@@ -28,7 +28,7 @@ _READ = {"attn": "attention", "pert": "perturbation"}
 
 
 def group(method: str) -> str:
-    method = method.replace("_pooled", "")
+    method = method.replace("_pooled", "").replace("@gnn_pairs", "")
     if method in ("pearson", "spearman", "mutual_info"):
         return "co-expression"
     if method in ("genie3", "grnboost2"):
@@ -47,6 +47,8 @@ def group(method: str) -> str:
 def pretty(method: str) -> str:
     if method.endswith("_pooled"):
         return pretty(method[: -len("_pooled")]) + " [data-matched control]"
+    if method.endswith("@gnn_pairs"):            # scored on the test pairs of the gene-disjoint GNN protocol
+        return pretty(method[: -len("@gnn_pairs")]) + " [GNN test pairs]"
     if method in _BASE:
         return _BASE[method]
     if method.startswith("gnn_"):

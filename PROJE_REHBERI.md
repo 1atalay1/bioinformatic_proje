@@ -215,7 +215,7 @@ kenarı olan TF'ler aday düzenleyici sayılır ve kendine kenar (self-loop) yok
 | HuggingFace `transformers` | Geneformer (BertForMaskedLM) |
 | scikit-learn | GENIE3 (RandomForest), GRNBoost2 (GradientBoosting), MI |
 | matplotlib | Şekiller |
-| pytest | 39 birim/entegrasyon testi |
+| pytest | 40 birim/entegrasyon testi |
 | Google Colab (GPU: T4, G4) | Gerçek modellerin çalıştırılması (`notebooks/colab_real_models.ipynb`) |
 | Google Drive | Colab oturumları arasında ara sonuçların saklanması (önbellek) |
 | scGPT whole-human ağırlıkları | Google Drive (scGPT yazarları) |
@@ -270,6 +270,7 @@ yeniden yazıldı. GRNBoost2'de OOB tabanlı erken durdurma da var.
 12. **Hibrit GNN** (`scripts/run_official_gnn.py`, isteğe bağlı, GPU):
     - Her ağ tipinde bir veri seti dışarıda bırakılır. Model diğerleriyle eğitilir (biri erken durdurma için) ve dışarıda
       bırakılan veri seti puanlanır.
+    - Bölme gen-ayrıktır: puanlanan genlerin etiketi eğitimde hiç görülmez (6.3).
 
 Sağlamlık: her pahalı adım bitince önbelleğe yazılır (`StageCache`, parmak izi kontrollü). Colab bağlantısı koparsa koşu
 kaldığı yerden devam eder.
@@ -392,7 +393,11 @@ kaldığı yerden devam eder.
 ### 6.3 Hibrit GNN – gerçek veri (21 koşu; lofgof'ta yok)
 Sonuçlar `results_official/hybrid/` klasöründe ve `REPORT_official.txt` dosyasının 7. bölümünde.
 
-**Protokol:** her ağ tipinde bir veri seti dışarıda bırakılır. Model 5 veri setiyle eğitilir, 6. veri seti erken
+> **Durum:** aşağıdaki sayılar **ilk koşudan** geliyor; o koşuda gen ayrımı yoktu. Etiket sızıntısı yüzünden bu sayılar
+> geçersiz sayılmalı. Kod gen-ayrık protokole göre düzeltildi (aşağıda "Düzeltme"). Colab bölüm 7b yeniden
+> çalıştırılınca bu bölüm yeni sayılarla güncellenecek.
+
+**İlk protokol:** her ağ tipinde bir veri seti dışarıda bırakılır. Model 5 veri setiyle eğitilir, 6. veri seti erken
 durdurma için kullanılır, 7. veri seti puanlanır.
 
 | GNN varyantı | AUROC | TF içi AUROC |
@@ -427,9 +432,26 @@ merkez (hub)" bilgisini **ezberlemesine** yeter. Kanıtlar:
    | scGPT attention | 0,54 |
    | GENIE3 | 0,51 |
 
-**Desteklenen sonuç:** yayımlanmış modellerin gömüleri, eğitilmemiş gömülere göre anlamlı bir bilgi katmıyor (p = 0,08).
-Simülasyon kısmındaki sonuç da aynıydı (6.2). Aktarımın temiz testi için **gen-ayrık bölme** gerekir: dışarıda bırakılan
-veri setinin hedef genleri eğitimde hiç etiketlenmemiş olmalı. Bu, gelecek çalışma olarak not edildi.
+İlk koşudan çıkarılabilecek tek sonuç: yayımlanmış modellerin gömüleri, eğitilmemiş gömülere göre anlamlı bir bilgi
+katmıyor (p = 0,08). Simülasyon kısmındaki sonuç da aynıydı (6.2).
+
+**Düzeltme: gen-ayrık protokol** (`scripts/run_official_gnn.py`, varsayılan `--gene-folds 3`)
+1. Her gen, insan sembolüne göre 3 kattan birine atanır. Fare genleri MGI ortologlarıyla insan sembolüne çevrilir; böylece
+   bir gen her veri setinde ve her iki türde aynı kattadır.
+2. k. kat için model yalnızca düzenleyicisi **ve** hedefi k. katın **dışında** olan çiftlerle eğitilir; erken durdurma da
+   bu çiftlerle yapılır.
+3. Dışarıda bırakılan veri setinde, düzenleyicisi ve hedefi k. katta olan çiftler puanlanır. Böylece puanlanan hiçbir
+   genin etiketi eğitimde görülmez.
+4. Puanlanan çiftler, aynı kattaki çiftlerdir (tüm çiftlerin yaklaşık 1/3'ü). GENIE3, scGPT attention, Pearson ve
+   TF-ifadesi null'ı **aynı çiftler** üzerinde puanlanır; raporda "[GNN test pairs]" olarak geçer. Karşılaştırma bu
+   yüzden birebir adildir.
+5. Her koşu için, dışarıda bırakılan veri setinin referans kenarlarından kaçının başka bir veri setinde de referans
+   kenarı olduğu yazılır (`shared_pos_frac`). Bu oran, sızıntının büyüklüğünü sayıyla gösterir.
+
+**Testle kanıt** (`tests/test_official_adapters.py::test_gene_disjoint_gnn_does_not_memorise_shared_labels`): veri
+setleri tek bir ağı paylaşıyor ve gömüler yalnızca gen kimliğini taşıyor (hiç bilgi yok).
+- Gen ayrımı olmadan GNN ezberleyerek AUROC 0,92 alıyor (eğitilmemiş gömülerle 0,79).
+- Gen-ayrık protokolde şansa düşüyor (~0,45–0,50).
 
 ---
 
@@ -468,7 +490,8 @@ veri setinin hedef genleri eğitimde hiç etiketlenmemiş olmalı. Bu, gelecek �
 11. **Denetimli modelde etiket sızıntısı.** "Veri setini dışarıda bırakmak", hücreleri ayırır ama **etiketleri ayırmaz**.
     Referans ağ veri setleri arasında paylaşılıyorsa, model yeni hücrelerden bir şey çıkarmadan gen kimliğini ezberleyerek
     yüksek skor alabilir. Bunun belirtisi, eğitilmemiş (bilgisiz) gömülerin de neredeyse aynı skoru almasıdır (6.3).
-    Gerçek bir genelleme testi için bölme etiket düzeyinde yapılmalıdır: gen-ayrık veya ağ-ayrık bölme.
+    Gerçek bir genelleme testi için bölme etiket düzeyinde yapılmalıdır. GNN artık gen-ayrık bölmeyle değerlendiriliyor
+    (6.3).
 
 ---
 
@@ -482,7 +505,7 @@ veri setinin hedef genleri eğitimde hiç etiketlenmemiş olmalı. Bu, gelecek �
 - Simülasyon kısmında modeller küçük ve ağlar 5–19 genlik. Sonuçlar gerçek modellere genellenemez.
 
 **Gelecek çalışmalar**
-- Hibrit GNN'yi gen-ayrık bölmeyle yeniden değerlendirmek (bkz. 6.3 ve uzman notu 11).
+- GNN'yi ağ-ayrık bölmeyle de denemek: eğitimde başka tür ağ, testte başka tür ağ.
 - TF + 1000 gen ayarı (`N_TOP = 1000`).
 - Katman bazında attention analizi.
 - Hücre tipine ince ayar (fine-tuning).
@@ -563,7 +586,7 @@ anlatabilmesi ve gerekirse geliştirmesi** gereken şeyi söyler. Her kişi kend
 | | 209–275 | Ortak panel + model okumaları (gerçek ve eğitilmemiş) | |
 | `grnfm/pipeline.py` | 102–180, 184–229, 426–466 | Mini model kurulumu/ön eğitimi, FM skorları, rastgele kontroller | |
 | `notebooks/colab_real_models.ipynb` | bölüm 1–6 | Colab kurulumu, indirme, veri seti başına koşu | Colab'da çalıştırmayı gösterebilmeli |
-| Testler | | `tests/test_models.py`, `tests/test_official_adapters.py` (28–215, 323–375) | |
+| Testler | | `tests/test_models.py`, `tests/test_official_adapters.py` (28–215, 381–433) | |
 
 **Emir'in yapılacakları**
 - İki modelin girdi biçimini karşılaştırmalı anlatmak: değer kutuları ve sıralama.
@@ -577,9 +600,10 @@ anlatabilmesi ve gerekirse geliştirmesi** gereken şeyi söyler. Her kişi kend
 | `grnfm/hybrid/gnn.py` | 32–49 | `build_prior_graph`: klasik skorların ortak sıralamasından kNN grafiği | GNN'nin grafiği nereden aldığı |
 | | 52–92 | `LinkGNN`: 2 GCN katmanı + kenar MLP'si + sıfırla başlatılan düğüm yolu | **Model mimarisi** |
 | | 95–118 | `VARIANTS` (prior_only, fm_only, gnn_graph_only, hybrid), `make_graph`, kayıp | Ablasyonlar |
-| | 121–169 | `graph_to` (GPU), `train_link_model` (erken durdurma), `predict_matrix`, `leave_family_out` | |
-| `scripts/run_official_gnn.py` | 42–74 | Öncüller, ağlar, `load_run`, `build_graph` (gerçek gömüler + istatistikler) | Gerçek veride GNN girdileri |
-| | 77–128 | Veri seti dışarıda bırakmalı eğitim, 5 varyant, metrik yazımı | **Colab 7b'yi çalıştırıp sonucu yorumlamak** |
+| | 121–179 | `graph_to` (GPU), `select_pairs` (126–134: gen katlarına göre çift seçimi), `train_link_model` (erken durdurma), `predict_matrix`, `leave_family_out` | |
+| `scripts/run_official_gnn.py` | 1–48 | Açıklama: neden gen-ayrık protokol (etiket sızıntısı) | Sunumda anlatmalı |
+| | 57–106 | Sabitler, `load_run`, `gene_keys` ve `gene_folds` (insan sembolüne göre gen katları), `positive_pairs` (paylaşılan etiket oranı), `build_graph` | Gerçek veride GNN girdileri |
+| | 108–197 | Veri seti dışarıda bırakma × gen katları, 5 varyant, aynı çiftlerde referans yöntemler (`@gnn_pairs`), metrik yazımı | **Colab 7b'yi yeniden çalıştırıp sonucu yorumlamak** |
 | `grnfm/pipeline.py` | 308–370 | Simüle veride GNN (`_build_graph`, `_hybrid_task`, `stage_hybrid`) | |
 | `grnfm/analysis/stats.py` | 21–51 | `score_matrix`, `average_ranks`, `friedman`, `nemenyi_cd` | Bölüm 1.10'u sunar |
 | | 54–102 | `pairwise_wilcoxon` (Holm), `vs_random` | |
@@ -588,16 +612,18 @@ anlatabilmesi ve gerekirse geliştirmesi** gereken şeyi söyler. Her kişi kend
 | `grnfm/analysis/interactive.py` | 16–101 | İnteraktif ağ gezgininin HTML/JS'si | Canlı demo |
 | | 104–134 | `build_explorer` | |
 | `grnfm/analysis/figures.py` | 46–239 | Özet çubuklar, ısı haritası, CD diyagramı (99–142), taramalar, taksonomi | Şekilleri açıklamalı |
-| `grnfm/analysis/naming.py` | 5–63 | Yöntem adları ve renk grupları | |
+| `grnfm/analysis/naming.py` | 5–65 | Yöntem adları ve renk grupları | |
 | `grnfm/analysis/report.py` | 28–305 | `RESULTS.txt` bölümleri (41, 91, 123, 189, 215, 233, 293) | Kısım B raporu |
 | `scripts/analyze_official.py` | 39–47 | Okumalar, kontroller, null'lar, GNN yöntemleri, bilinen TF'ler | |
 | | 58–151 | Metrik yükleme, eşleştirilmiş test, şekil, top-edges, bilinen TF satırları | |
-| | 154–321 | Rapor: bölüm 1 (176), 2 (187), 3 (211), 4 (219), şekiller (230), gezgin/TF'ler (248), hibrit GNN (297) | **Kısım A raporunun tamamı** |
-| Testler | | `tests/test_hybrid_stats_viz.py`, `tests/test_official_adapters.py` (218–320) | |
+| | 154–339 | Rapor: bölüm 1 (176), 2 (187), 3 (211), 4 (219), şekiller (230), gezgin/TF'ler (248), hibrit GNN (297–334) | **Kısım A raporunun tamamı** |
+| Testler | | `tests/test_hybrid_stats_viz.py`, `tests/test_official_adapters.py` (218–337) | |
 
 **Bilge'nin yapılacakları**
-- Gerçek veride hibrit GNN sonuçlarını sunmak (6.3). Asıl karşılaştırma eğitilmemiş gömülü varyanttır (p = 0,08). Neden
-  0,73'ün etiket sızıntısından geldiğini anlatabilmek gerekir (uzman notu 11).
+- Gerçek veride hibrit GNN'yi sunmak (6.3):
+  - ilk koşunun 0,73'ünün neden etiket sızıntısından geldiğini (uzman notu 11);
+  - gen-ayrık protokolün bunu nasıl önlediğini ve bunu gösteren testi;
+  - yeni sonuçlarda hibritin, eğitilmemiş gömülü varyantı ve aynı çiftlerdeki GENIE3'ü geçip geçmediğini.
 - Friedman/Nemenyi ve Wilcoxon sonuçlarını sunmak.
 - `results_official/analysis/interactive_network_real.html` ile canlı demo yapmak.
 - Bilinen TF'leri (HNF4A, FOXA1, NANOG) ve STRING bulgusunu biyolojik olarak yorumlamak.
@@ -621,7 +647,7 @@ proje/
 ├── grnfm/                        Kaynak kod (data, baselines, models, grn, hybrid, evaluation, analysis, pipeline.py)
 ├── scripts/                      Gerçek veri: indirme, model koşusu, GNN, analiz
 ├── notebooks/colab_real_models.ipynb   Colab'da gerçek modeller
-├── tests/                        39 test
+├── tests/                        40 test
 ├── data/benchmark/               Simüle veri setleri (BEELINE biçimi)
 ├── results/                      Kısım B sonuçları (RESULTS.txt, figures/, interactive_network.html)
 └── results_official/             Kısım A sonuçları (metrikler, logs/, analysis/REPORT_official.txt, figures/)
@@ -644,7 +670,7 @@ python -m pytest -q tests
 python run_all.py --quick
 python run_all.py --stage analysis
 ```
-- Testler yaklaşık 7 dakika sürer ve 39 test çalışır.
+- Testler yaklaşık 9 dakika sürer ve 40 test çalışır.
 - `--quick` birkaç dakikalık bir deneme koşusudur.
 - `--stage analysis` kayıtlı sonuçlardan raporu yeniden üretir.
 
@@ -656,10 +682,10 @@ python run_all.py --stage analysis
    (kontroller), 5 (ayarlar), 6.1–6.7 (veri setleri), 7 (özet), 8 (analiz), 9 (zip indirme).
 4. Biten veri setleri `--skip-existing` ve önbellek sayesinde tekrar hesaplanmaz.
 
-### 11.3 Gerçek veride hibrit GNN (tamamlandı)
-GNN'yi yeniden çalıştırmak için Colab'da GPU çalışma zamanında şu bölümleri çalıştırın:
+### 11.3 Gerçek veride hibrit GNN (gen-ayrık protokolle yeniden çalıştırılacak)
+Colab'da GPU çalışma zamanında şu bölümleri çalıştırın:
 1. Bölüm **1** (kod) ve bölüm **2** (Drive).
-2. Bölüm **7b** (GNN, yaklaşık 10–20 dakika).
+2. Bölüm **7b** (GNN; G4'te yaklaşık 30–60 dakika, eski sonuçların yerine yazar).
 3. Bölüm **8** (analiz) ve bölüm **9** (zip indirme).
 
 İnen zip'teki `hybrid/` ve `analysis/` klasörleri `results_official/` içine konur.

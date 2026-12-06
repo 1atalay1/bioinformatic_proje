@@ -123,6 +123,16 @@ def graph_to(g: dict, device) -> dict:
     return {k: (v.to(device) if torch.is_tensor(v) else v) for k, v in g.items()}
 
 
+def select_pairs(g: dict, keep: np.ndarray) -> dict:
+    """Graph ``g`` with only the labelled pairs where ``keep`` is True; nodes, node features and adjacency are
+    unchanged (used to split the labelled pairs by gene folds)."""
+    idx = np.flatnonzero(keep)
+    t = torch.as_tensor(idx, dtype=torch.long, device=g["ef"].device)
+    out = dict(g)
+    out.update(ef=g["ef"][t], pairs=g["pairs"][t], y=g["y"][t], ti=g["ti"][idx], gj=g["gj"][idx])
+    return out
+
+
 def train_link_model(variant: str, train_graphs: list[dict], val_graph: dict, hidden: int = 64, epochs: int = 150,
                      lr: float = 3e-3, patience: int = 20, seed: int = 0) -> LinkGNN:
     """Full-batch training on ``train_graphs``, early stopping on the loss of ``val_graph``; the model is created on

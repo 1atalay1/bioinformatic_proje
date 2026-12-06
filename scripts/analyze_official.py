@@ -297,9 +297,25 @@ def main():
     # ---- 7. hybrid GNN (its own runs: lofgof has no GNN result, the tables above stay over all runs)
     gnn_m = _present(df, GNN)
     if gnn_m:
-        ref = _present(df, ["genie3", "scGPT_official_attn", "pearson"])
-        rep.append("\n7. HYBRID GNN (released-model embeddings + classical priors; leave-one-data-set-out per network)\n"
-                   + "-" * 100)
+        # references scored on the GNN's own test pairs (gene-disjoint protocol); older GNN runs: all pairs
+        same = _present(df, [f"{m}@gnn_pairs" for m in ("genie3", "scGPT_official_attn", "pearson", "tf_expression")])
+        ref = same or _present(df, ["genie3", "scGPT_official_attn", "pearson"])
+        g = df[df.method.isin(gnn_m)]
+        k = int(g.gene_folds.max()) if "gene_folds" in g and g.gene_folds.notna().any() else 1
+        rep.append("\n7. HYBRID GNN (released-model embeddings + classical priors; leave-one-data-set-out per network"
+                   + (f", gene-disjoint with {k} folds)" if k > 1 else ")") + "\n" + "-" * 100)
+        if "shared_pos_frac" in g and g.shared_pos_frac.notna().any():
+            sh = g.drop_duplicates("dataset").shared_pos_frac
+            rep.append(f"Reference edges of a held-out data set that are reference edges of another data set of the same "
+                       f"network: mean {100 * sh.mean():.0f}% (min {100 * sh.min():.0f}%, max {100 * sh.max():.0f}%).")
+        if k > 1:
+            rep.append("No regulator or target scored in a held-out data set had a label in training (gene folds by human "
+                       "symbol); only same-fold pairs are scored,\nand the references ([GNN test pairs]) are scored on "
+                       "exactly these pairs.\n")
+        else:
+            rep.append("WARNING: no gene split - labels of the scored genes are shared with the training data sets "
+                       "(same networks), so the GNN can memorise\ngene identities; compare only with the "
+                       "untrained-embedding control.\n")
         T = S.summary_table(df, "auroc", gnn_m + ref)
         n_gnn = len(S.score_matrix(df, "auroc", gnn_m + ref))
         T.to_csv(os.path.join(out, "hybrid_summary.csv"), index=False)
@@ -307,7 +323,10 @@ def main():
         for metric in ("aupr_ratio", "epr", "auroc_pertf"):
             t = S.summary_table(df, metric, gnn_m + ref)[["method", "mean", "ci_low", "ci_high"]]
             rep.append(f"{metric}:\n" + _table(t) + "\n")
-        gp = [x for b in ("gnn_prior_only", "gnn_hybrid_randomemb", "gnn_fm_only", "genie3", "scGPT_official_attn")
+        t = df[df.method.isin(gnn_m + ref)].pivot_table(index="method", columns="network", values="auroc", aggfunc="mean")
+        t.index = [pretty(m) for m in t.index]
+        rep.append("AUROC by network:\n" + t.round(3).to_string() + "\n")
+        gp = [x for b in ["gnn_prior_only", "gnn_hybrid_randomemb", "gnn_fm_only"] + ref[:2]
               for x in [paired(df, "auroc", "gnn_hybrid", b)] if x]
         if gp:
             P = pd.DataFrame(gp)

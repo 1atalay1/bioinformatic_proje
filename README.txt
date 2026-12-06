@@ -94,7 +94,7 @@ Controls that make the claims interpretable (this is the heart of the design):
  scripts/run_official_gnn.py   hybrid GNN on the real runs (released-model embeddings + classical priors)
  scripts/analyze_official.py   tables, tests, figures and network explorer from the real-model runs
  notebooks/colab_real_models.ipynb   runs the released models on all real data sets on a Colab GPU
- tests/                        39 unit / integration tests (pytest)
+ tests/                        40 unit / integration tests (pytest)
  data/benchmark/               every simulated data set (BEELINE format: ExpressionData.csv, refNetwork.csv, TFs.csv, ...)
  results/                      part B: RESULTS.txt (all tables+statistics), figures/*.png, *.csv, interactive_network.html
  results_official/             part A: <run>_metrics.csv / _runinfo.json per data set x network, logs/, analysis/
@@ -106,7 +106,7 @@ Controls that make the claims interpretable (this is the heart of the design):
 ------------------------------------------------------------------------------------------------
    python -m venv venv && source venv/bin/activate
    pip install -r requirements.txt                 # CPU-only torch is enough
-   python -m pytest -q tests                       # ~7 min, 39 tests
+   python -m pytest -q tests                       # ~9 min, 40 tests
    python run_all.py --quick                       # smoke test, a few minutes, writes to /tmp/grn_quick
    python run_all.py                               # full benchmark (about 1.5-2 h on 4 CPU cores)
    python run_all.py --stage analysis              # rebuild tables/figures/report from saved results
@@ -204,7 +204,9 @@ Every method is scored on the same panel and the same TF -> gene pairs.  Mean ov
        expressed TFs have many reference targets.  Within-TF AUROC removes this effect and is reported for that reason.
 
 5R.5 Hybrid GNN on the real runs (results_official/hybrid/, section 7 of REPORT_official.txt; 21 runs, lofgof has none)
-     Leave-one-data-set-out per reference network: trained on 5 data sets, early stopping on a 6th, scores the 7th.
+     STATUS: the numbers below are from the FIRST run, without a gene split; they are superseded by the gene-disjoint
+     protocol described at the end of this section once notebook section 7b has been rerun.
+     First protocol: leave-one-data-set-out per network; trained on 5 data sets, early stopping on a 6th, scores the 7th.
      AUROC: hybrid 0.734 | embeddings only 0.739 | embeddings + prior graph 0.731 | hybrid with the embeddings of the
      UNTRAINED models 0.711 | classical edge scores only 0.563   (same 21 runs: scGPT attention 0.601, GENIE3 0.580)
      hybrid vs untrained-embedding hybrid  +0.023, 15/21 wins, p = 0.08;   hybrid vs classical-only  +0.171, p < 0.001
@@ -216,9 +218,16 @@ Every method is scored on the same panel and the same TF -> gene pairs.  Mean ov
        - the gain is large where labels are shared (mHSC ChIP-seq 0.80, STRING 0.82, Non-specific 0.74);
        - it is absent on the four cell-type ChIP-seq networks that occur in one data set only (hESC, hHep, mDC, mESC):
          hybrid 0.53, untrained embeddings 0.49, classical only 0.50, scGPT attention 0.54, GENIE3 0.51.
-     Supported conclusion: the released embeddings add no significant information over untrained ones (p = 0.08), as on
-     the simulated data (5.7).  A clean test of transfer needs a gene-disjoint split (no target gene of the held-out
-     data set labelled in training).
+     The only supported conclusion of that run: the released embeddings add no significant information over untrained
+     ones (p = 0.08), as on the simulated data (5.7).
+     FIX - gene-disjoint protocol (scripts/run_official_gnn.py, default --gene-folds 3): genes are split into 3 folds by
+     their human symbol (mouse genes via the MGI orthologs, so one gene has one fold everywhere).  For fold k the model
+     is trained and early-stopped only on pairs whose regulator AND target lie outside fold k and scores the held-out
+     data set's pairs whose regulator AND target lie in fold k, so no scored gene was ever labelled in training.  GENIE3,
+     scGPT attention, Pearson and the TF-expression null are scored on exactly these pairs ('[GNN test pairs]'), and
+     each run records the share of its reference edges that are reference edges of another data set (shared_pos_frac).
+     tests/test_official_adapters.py::test_gene_disjoint_gnn_does_not_memorise_shared_labels reproduces the effect:
+     shared network + embeddings that only identify the gene -> AUROC 0.92 without the split, ~0.45-0.50 with it.
 
 
 5. RESULTS, PART B - MINI MODELS ON SIMULATED DATA (key numbers; full tables in results/RESULTS.txt)
@@ -338,9 +347,10 @@ OTHER replicates (leave-replicate-out).
       (all networks of a data set at once: --networks ChIP-seq Non-specific-ChIP-seq STRING --skip-existing; the
        models run once per data set - same genes and cells - and every finished step is cached in
        results_official/cache/, so an interrupted run resumes; the notebook has one cell per data set)
-   3. python scripts/run_official_gnn.py --results results_official          (optional, GPU: minutes; CPU: ~14 h)
-         hybrid GNN with the released-model embeddings, leave-one-data-set-out per network type, ablations and the
-         untrained-embedding control -> results_official/hybrid/<run>_metrics.csv
+   3. python scripts/run_official_gnn.py --results results_official          (optional, GPU: 30-60 min; CPU: days)
+         hybrid GNN with the released-model embeddings, leave-one-data-set-out per network type and gene-disjoint
+         (3 folds by human symbol), ablations, the untrained-embedding control and the references on the same pairs
+         -> results_official/hybrid/<run>_metrics.csv
    4. python scripts/analyze_official.py --results results_official
          REPORT_official.txt (released weights vs untrained copy / GENIE3 / chance, by network and species, ranking,
          hybrid GNN when present), figures/real_*.png and interactive_network_real.html in results_official/analysis/
@@ -374,8 +384,8 @@ OTHER replicates (leave-replicate-out).
      read-out; attention averaged over all layers and heads (fixed a priori).
    * The node-level confound (highly expressed TFs have more reference targets) inflates AUROC on some runs; compare
      with the "TF expression only" null and with within-TF AUROC.
-   * Hybrid GNN: leave-one-data-set-out is not label-disjoint on the real data (shared networks, 5R.5); its absolute
-     AUROC is optimistic and only the comparison with the untrained-embedding control is interpreted.
+   * Hybrid GNN: leave-one-data-set-out alone is not label-disjoint on the real data (shared networks, 5R.5), hence the
+     gene-disjoint protocol; it scores about 1/3 of the pairs (same-fold pairs) and never transfers to unseen networks.
    Part B (simulated data):
    * Mini models, simulated data (section 0, part B).  Real cells have thousands of genes, real pretraining corpora are
      ~10^7 cells, and real references (ChIP-seq, STRING) are noisy and incomplete; simulated data have a clean,

@@ -264,8 +264,13 @@ def test_hybrid_gnn_on_the_real_runs(tmp_path):
     files = sorted((out / "hybrid").glob("*_metrics.csv"))
     assert [f.name for f in files] == [f"d{c}_STRING_30_metrics.csv" for c in "ABCD"]
     g = pd.concat(pd.read_csv(f) for f in files)
-    assert set(g.method) == {"gnn_hybrid", "gnn_prior_only", "gnn_fm_only", "gnn_gnn_graph_only", "gnn_hybrid_randomemb"}
-    assert (g.n_train_datasets == 2).all() and g.auroc.between(0, 1).all()
+    gnn_methods = {"gnn_hybrid", "gnn_prior_only", "gnn_fm_only", "gnn_gnn_graph_only", "gnn_hybrid_randomemb"}
+    refs = {"genie3@gnn_pairs", "scGPT_official_attn@gnn_pairs", "pearson@gnn_pairs"}
+    assert set(g.method) == gnn_methods | refs                               # references on the same test pairs
+    assert (g.n_train_datasets == 2).all() and g.auroc.between(0, 1).all() and (g.gene_folds == 3).all()
+    assert (g.groupby("dataset").n_eval_pairs.nunique() == 1).all()           # every method scored on the same pairs
+    assert (g.n_eval_pairs < 6 * 30 - 6).all()                               # same-fold pairs only (~1/3 of 174)
+    assert (g.shared_pos_frac == 0).all()                                    # gene names differ between data sets
     assert g[g.method == "gnn_prior_only"].auroc.mean() > 0.6                # the classical priors carry the signal
     for f, row in g.groupby("dataset").early_stopping_dataset.first().items():
         assert row != f
@@ -273,9 +278,62 @@ def test_hybrid_gnn_on_the_real_runs(tmp_path):
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
     rep = (out / "analysis" / "REPORT_official.txt").read_text(encoding="utf-8")
-    assert "7. HYBRID GNN" in rep and "GNN hybrid" in rep and "GNN prior only" in rep
-    assert pd.read_csv(out / "analysis" / "summary_auroc.csv").method.str.startswith("gnn_").sum() == 0
-    assert set(pd.read_csv(out / "analysis" / "hybrid_summary.csv").method) >= {"gnn_hybrid", "genie3"}
+    assert "7. HYBRID GNN" in rep and "gene-disjoint with 3 folds" in rep and "GNN prior only" in rep
+    assert "GENIE3 [GNN test pairs]" in rep and "AUROC by network" in rep
+    main = pd.read_csv(out / "analysis" / "summary_auroc.csv").method
+    assert main.str.startswith("gnn_").sum() == 0 and main.str.endswith("@gnn_pairs").sum() == 0
+    assert set(pd.read_csv(out / "analysis" / "hybrid_summary.csv").method) >= {"gnn_hybrid", "genie3@gnn_pairs"}
+
+
+def _fake_shared_network(out, families=("dA", "dB", "dC", "dD"), n_genes=60, n_tf=12):
+    """Data sets of one network type that share the genes and ONE reference network with a few hub targets (like STRING
+    across the data sets of a species).  Classical scores are noise and the embeddings only identify the gene (the
+    same random vector in every data set): nothing about a pair can be inferred, only memorised."""
+    import pandas as pd
+    rng = np.random.default_rng(1)
+    genes = [f"G{i}" for i in range(n_genes)]
+    tfs = genes[:n_tf]
+    p_hub = np.where(np.arange(n_genes) % 5 == 0, 0.7, 0.03)                 # every 5th gene is a hub target
+    truth = rng.random((n_tf, n_genes)) < p_hub[None, :]
+    for a in range(n_tf):
+        truth[a, a] = False
+    edges = pd.DataFrame([(tfs[a], genes[j], "+") for a, j in zip(*np.nonzero(truth))], columns=["Gene1", "Gene2", "Type"])
+    gene_id = rng.normal(size=(n_genes, 8))
+    for f in families:
+        ds = D.GRNDataset(f"{f}_STRING_{n_genes}", f, "real", genes, rng.gamma(2.0, 1.0, size=(80, n_genes)), tfs,
+                          edges, None, "none", {})
+        D.save_dataset(ds, str(out / "datasets"))
+        sc = {m: rng.random((n_tf, n_genes)) for m in ("pearson", "mutual_info", "genie3", "grnboost2")}
+        emb = {"emb_scGPT_official": gene_id, "emb_Geneformer_official": gene_id[:, :4],
+               "emb_scGPT_official_randinit": gene_id[:, 4:], "emb_Geneformer_official_randinit": gene_id[:, :2]}
+        (out / "scores").mkdir(parents=True, exist_ok=True)
+        np.savez_compressed(out / "scores" / f"{ds.name}.npz", **{f"S|{k}": v for k, v in sc.items()}, **emb,
+                            genes=np.array(genes), tfs=np.array(tfs))
+        pd.DataFrame([dict(dataset=ds.name, method="genie3", auroc=0.5)]).to_csv(out / f"{ds.name}_metrics.csv", index=False)
+
+
+def test_gene_disjoint_gnn_does_not_memorise_shared_labels(tmp_path):
+    """The reason for the gene-disjoint protocol: with shared reference networks, holding out a data set alone lets the
+    GNN memorise gene identities (high AUROC from no information); with gene folds it is back at chance."""
+    import shutil
+    import subprocess
+    import sys
+    import pandas as pd
+    out = tmp_path / "res"
+    _fake_shared_network(out)
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    auroc = {}
+    for k in (1, 3):
+        r = subprocess.run([sys.executable, os.path.join(here, "scripts", "run_official_gnn.py"), "--results", str(out),
+                            "--networks", "STRING", "--device", "cpu", "--gene-folds", str(k), "--epochs", "80",
+                            "--seeds", "1", "--train-pairs", "0"], capture_output=True, text=True)
+        assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+        g = pd.concat(pd.read_csv(f) for f in (out / "hybrid").glob("*_metrics.csv"))
+        assert (g.shared_pos_frac == 1).all()                                # every reference edge is shared
+        auroc[k] = g[g.method == "gnn_fm_only"].auroc.mean()
+        shutil.rmtree(out / "hybrid")
+    assert auroc[1] > 0.75, auroc                                            # memorised
+    assert auroc[3] < 0.65, auroc                                            # nothing to infer -> chance
 
 
 def test_analyze_official_end_to_end(tmp_path):
