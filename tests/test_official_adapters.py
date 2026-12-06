@@ -215,6 +215,69 @@ def test_run_official_fm_script_end_to_end(tmp_path):
     assert back.genes == genes and z["S|genie3"].shape == back.truth_matrix().shape
 
 
+def _fake_official_results(out, families=("dA", "dB", "dC", "dD"), net="STRING", n_genes=30, n_tf=6, seed=0):
+    """What run_official_fm.py leaves behind (metrics, scores with embeddings, saved data sets) for a few data sets
+    of one reference network; the classical scores and the released embeddings carry signal, the untrained ones not."""
+    import pandas as pd
+    from grnfm.evaluation.metrics import edge_metrics
+    rng = np.random.default_rng(seed)
+    for f in families:
+        genes = [f"{f}g{i}" for i in range(n_genes)]
+        tfs = genes[:n_tf]
+        X = rng.gamma(2.0, 1.0, size=(80, n_genes))
+        truth = rng.random((n_tf, n_genes)) < 0.15
+        for a in range(n_tf):
+            truth[a, a] = False
+        edges = pd.DataFrame([(tfs[a], genes[j], "+") for a, j in zip(*np.nonzero(truth))], columns=["Gene1", "Gene2", "Type"])
+        ds = D.GRNDataset(f"{f}_{net}_{n_genes}", f, "real", genes, X, tfs, edges, None, "none", {})
+        D.save_dataset(ds, str(out / "datasets"))
+        T = ds.truth_matrix().astype(float)
+        sc = {m: T * s + rng.random(T.shape) for m, s in (("pearson", 0.6), ("mutual_info", 0.4), ("genie3", 0.8),
+                                                         ("grnboost2", 0.5), ("scGPT_official_attn", 0.7))}
+        hub = T.sum(0)                                                    # target in-degree, seen by the embeddings
+        emb = {"emb_scGPT_official": np.c_[hub, rng.normal(size=(n_genes, 7))],
+               "emb_Geneformer_official": rng.normal(size=(n_genes, 4)),
+               "emb_scGPT_official_randinit": rng.normal(size=(n_genes, 8)),
+               "emb_Geneformer_official_randinit": rng.normal(size=(n_genes, 4))}
+        (out / "scores").mkdir(parents=True, exist_ok=True)
+        np.savez_compressed(out / "scores" / f"{ds.name}.npz", **{f"S|{k}": v for k, v in sc.items()}, **emb,
+                            genes=np.array(genes), tfs=np.array(tfs))
+        rows = [dict(dataset=ds.name, family=f, kind="real", method=m, n_genes=n_genes,
+                     **edge_metrics(S, ds.truth_matrix(), ds.candidate_mask())) for m, S in sc.items()]
+        pd.DataFrame(rows).to_csv(out / f"{ds.name}_metrics.csv", index=False)
+
+
+def test_hybrid_gnn_on_the_real_runs(tmp_path):
+    """run_official_gnn.py: leave-one-data-set-out per network, every variant scored on the held-out data set, and
+    analyze_official.py reports it in its own section without changing the main tables."""
+    import subprocess
+    import sys
+    import pandas as pd
+    out = tmp_path / "res"
+    _fake_official_results(out)
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    r = subprocess.run([sys.executable, os.path.join(here, "scripts", "run_official_gnn.py"), "--results", str(out),
+                        "--device", "cpu", "--epochs", "30", "--seeds", "1", "--train-pairs", "100"],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    assert "ChIP-seq: 0 data sets" in r.stdout                           # networks without runs are skipped
+    files = sorted((out / "hybrid").glob("*_metrics.csv"))
+    assert [f.name for f in files] == [f"d{c}_STRING_30_metrics.csv" for c in "ABCD"]
+    g = pd.concat(pd.read_csv(f) for f in files)
+    assert set(g.method) == {"gnn_hybrid", "gnn_prior_only", "gnn_fm_only", "gnn_gnn_graph_only", "gnn_hybrid_randomemb"}
+    assert (g.n_train_datasets == 2).all() and g.auroc.between(0, 1).all()
+    assert g[g.method == "gnn_prior_only"].auroc.mean() > 0.6                # the classical priors carry the signal
+    for f, row in g.groupby("dataset").early_stopping_dataset.first().items():
+        assert row != f
+    r = subprocess.run([sys.executable, os.path.join(here, "scripts", "analyze_official.py"), "--results", str(out)],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    rep = (out / "analysis" / "REPORT_official.txt").read_text(encoding="utf-8")
+    assert "7. HYBRID GNN" in rep and "GNN hybrid" in rep and "GNN prior only" in rep
+    assert pd.read_csv(out / "analysis" / "summary_auroc.csv").method.str.startswith("gnn_").sum() == 0
+    assert set(pd.read_csv(out / "analysis" / "hybrid_summary.csv").method) >= {"gnn_hybrid", "genie3"}
+
+
 def test_analyze_official_end_to_end(tmp_path):
     """Two mock runs of run_official_fm.py -> analyze_official.py: report, tables, figures and explorer."""
     import subprocess

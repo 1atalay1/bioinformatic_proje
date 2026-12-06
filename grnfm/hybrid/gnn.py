@@ -118,11 +118,18 @@ def _graph_loss(model, g):
     return F.binary_cross_entropy_with_logits(logit, g["y"], pos_weight=w)
 
 
+def graph_to(g: dict, device) -> dict:
+    """The tensors of a graph from :func:`make_graph` on ``device`` (index arrays and shape stay as they are)."""
+    return {k: (v.to(device) if torch.is_tensor(v) else v) for k, v in g.items()}
+
+
 def train_link_model(variant: str, train_graphs: list[dict], val_graph: dict, hidden: int = 64, epochs: int = 150,
                      lr: float = 3e-3, patience: int = 20, seed: int = 0) -> LinkGNN:
+    """Full-batch training on ``train_graphs``, early stopping on the loss of ``val_graph``; the model is created on
+    the device of the graphs' tensors (see :func:`graph_to`)."""
     torch.manual_seed(seed)
     g0 = train_graphs[0]
-    model = LinkGNN(g0["x"].shape[1], g0["ef"].shape[1], hidden, **VARIANTS[variant])
+    model = LinkGNN(g0["x"].shape[1], g0["ef"].shape[1], hidden, **VARIANTS[variant]).to(g0["x"].device)
     opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-2)
     best, best_state, bad = 1e9, None, 0
     for ep in range(epochs):
@@ -146,7 +153,7 @@ def train_link_model(variant: str, train_graphs: list[dict], val_graph: dict, hi
 
 @torch.no_grad()
 def predict_matrix(model: LinkGNN, g: dict) -> np.ndarray:
-    p = torch.sigmoid(model(g["x"], g["A"], g["ef"], g["pairs"])).numpy()
+    p = torch.sigmoid(model(g["x"], g["A"], g["ef"], g["pairs"])).cpu().numpy()
     S = np.zeros(g["shape"])
     S[g["ti"], g["gj"]] = p
     return S

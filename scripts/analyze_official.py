@@ -18,6 +18,8 @@ Outputs (default ``<results>/analysis/``)
   top_edges.csv                    top-ranked edges per run and method, flagged by the reference network
   figures/*.png                    summary bars, heat maps, released-vs-untrained scatter, CD diagram
   interactive_network_real.html    the network explorer of results/interactive_network.html for the real data sets
+  hybrid_summary.csv               the hybrid GNN (scripts/run_official_gnn.py, if it was run) vs its ablations,
+                                   GENIE3 and scGPT attention
 """
 import argparse
 import glob
@@ -37,6 +39,7 @@ from grnfm.data import datasets as D  # noqa: E402
 READOUTS = [f"{m}_official_{r}" for m in ("scGPT", "Geneformer") for r in ("attn", "pert")]
 CONTROLS = [f"{m}_official_randinit_{r}" for m in ("scGPT", "Geneformer") for r in ("attn", "pert")]
 NULLS = ["tf_expression", "target_expression"]
+GNN = ["gnn_hybrid", "gnn_prior_only", "gnn_fm_only", "gnn_gnn_graph_only", "gnn_hybrid_randomemb"]
 METRICS = [("auroc", 0.5, "AUROC"), ("aupr_ratio", 1.0, "AUPR ratio"), ("epr", 1.0, "early precision ratio (EPR)"),
            ("auroc_pertf", 0.5, "within-TF AUROC")]
 # well-known regulators of the two human data sets, for the biological reading of the top edges
@@ -56,6 +59,7 @@ def load_metrics(res: str) -> pd.DataFrame:
     files = sorted(glob.glob(os.path.join(res, "*_metrics.csv")))
     if not files:
         sys.exit(f"no *_metrics.csv in {res} - run scripts/run_official_fm.py first")
+    files += sorted(glob.glob(os.path.join(res, "hybrid", "*_metrics.csv")))     # scripts/run_official_gnn.py
     df = pd.concat([pd.read_csv(f) for f in files], ignore_index=True)
     sp = df.dataset.map(_split_name)
     df["cell_type"] = [s[0] for s in sp]
@@ -289,6 +293,26 @@ def main():
         rep += bio
     if entries:
         build_explorer(entries, os.path.join(out, "interactive_network_real.html"))
+
+    # ---- 7. hybrid GNN (its own runs: lofgof has no GNN result, the tables above stay over all runs)
+    gnn_m = _present(df, GNN)
+    if gnn_m:
+        ref = _present(df, ["genie3", "scGPT_official_attn", "pearson"])
+        rep.append("\n7. HYBRID GNN (released-model embeddings + classical priors; leave-one-data-set-out per network)\n"
+                   + "-" * 100)
+        T = S.summary_table(df, "auroc", gnn_m + ref)
+        n_gnn = len(S.score_matrix(df, "auroc", gnn_m + ref))
+        T.to_csv(os.path.join(out, "hybrid_summary.csv"), index=False)
+        rep.append(f"AUROC over the {n_gnn} runs with a GNN result:\n" + _table(T) + "\n")
+        for metric in ("aupr_ratio", "epr", "auroc_pertf"):
+            t = S.summary_table(df, metric, gnn_m + ref)[["method", "mean", "ci_low", "ci_high"]]
+            rep.append(f"{metric}:\n" + _table(t) + "\n")
+        gp = [x for b in ("gnn_prior_only", "gnn_hybrid_randomemb", "gnn_fm_only", "genie3", "scGPT_official_attn")
+              for x in [paired(df, "auroc", "gnn_hybrid", b)] if x]
+        if gp:
+            P = pd.DataFrame(gp)
+            P["a"], P["b"] = [pretty(m) for m in P.a], [pretty(m) for m in P.b]
+            rep.append("paired over runs (AUROC; two-sided Wilcoxon):\n" + P.round(3).to_string(index=False) + "\n")
 
     with open(os.path.join(out, "REPORT_official.txt"), "w", encoding="utf-8") as fh:
         fh.write("\n".join(rep) + "\n")
