@@ -124,10 +124,15 @@ Küçük örnek: 100 çiftin 10'u gerçek olsun (yoğunluk 0,1). Bir yöntemin i
 EPR = 0,3 / 0,1 = 3 olur, yani şanstan 3 kat iyi.
 
 ### 1.10 İstatistik
-- **Bootstrap güven aralığı (GA)**: koşular yeniden örneklenip ortalama tekrar hesaplanır, %95 aralık bulunur.
+- **Bootstrap güven aralığı (GA)**: veriler yeniden örneklenip ortalama tekrar hesaplanır, %95 aralık bulunur.
+  Gerçek veride bir veri setinin koşuları (ağları) aynı hücreleri ve aynı model skorlarını paylaşır, yani **bağımsız
+  değildir**. Bu yüzden GA, veri setlerini bütün olarak yeniden örnekler (küme bootstrap'ı) ve testler 7 veri seti
+  üzerinden yapılır (her veri setinin koşularının ortalaması).
 - **Wilcoxon işaretli sıra testi**: iki yöntemi **aynı koşular üzerinde eşleştirerek** karşılaştırır (parametrik değil).
 - **Holm düzeltmesi**: çok sayıda test yapıldığında yanlış pozitif riskini kontrol eder.
 - **Friedman testi**: birden çok yöntemin sıralamaları arasında fark var mı?
+- **7 veri setiyle en küçük p**: iki yönlü Wilcoxon testinde 7 veri setinin 7'sinde kazanmak p = 0,016 verir. Bu,
+  ulaşılabilecek en güçlü sonuçtur; daha küçük p yazan bir sonuç koşuları bağımsız sayıyordur.
 - **Nemenyi kritik farkı (CD)**: ortalama sıraları CD'den daha yakın olan yöntemler anlamlı olarak farklı değildir.
 
 ---
@@ -296,10 +301,12 @@ kaldığı yerden devam eder.
 
 ### 6.1 Kısım A – Gerçek modeller, gerçek veri (22 koşu, ortalama [%95 GA])
 
+GA'lar veri setlerini bütün olarak yeniden örnekler; testler 7 veri seti üzerindendir (1.10).
+
 | Yöntem | AUROC | AUPR oranı | EPR | TF içi AUROC |
 |---|---|---|---|---|
-| **scGPT attention (gerçek ağırlık)** | **0,599** [0,564–0,636] | 1,97 | 2,62 | **0,605** |
-| GENIE3 | 0,577 [0,546–0,610] | **2,04** | **2,83** | 0,561 |
+| **scGPT attention (gerçek ağırlık)** | **0,599** [0,567–0,636] | 1,97 | 2,62 | **0,605** |
+| GENIE3 | 0,577 [0,546–0,611] | **2,04** | **2,83** | 0,561 |
 | scGPT perturbasyon (gerçek) | 0,565 | 1,45 | 1,93 | 0,542 |
 | Karşılıklı bilgi / Pearson / Spearman | 0,558 / 0,556 / 0,556 | ~2,0 | ~2,7 | ~0,53 |
 | Yalnız TF ifadesi (null) | 0,558 | 1,22 | 1,04 | 0,500 |
@@ -310,35 +317,42 @@ kaldığı yerden devam eder.
 | Geneformer attention (eğitilmemiş kopya) | 0,523 | 1,11 | 1,21 | 0,510 |
 | Rastgele | 0,500 | 1,00 | 1,00 | 0,500 |
 
-**Sıralama testi:** Friedman p = 1,5×10⁻⁸ (10 yöntem, 22 koşu), Nemenyi CD = 2,89. Ortalama sıralar:
+**Sıralama testi:** 7 veri seti üzerinden Friedman p = 6,6×10⁻⁷ (10 yöntem), Nemenyi CD = 5,12. Ortalama sıralar:
 
 | Yöntem | Ortalama sıra |
 |---|---|
-| scGPT attention | 2,73 |
-| GENIE3 | 3,50 |
-| Geneformer attention | 5,27 |
-| MI | 5,32 |
-| Pearson | 5,36 |
-| scGPT perturbasyon | 5,41 |
-| Spearman | 5,64 |
-| GRNBoost2 | 6,32 |
-| Geneformer perturbasyon | 7,32 |
-| Rastgele | 8,14 |
+| scGPT attention | **1,00** (her veri setinde birinci) |
+| GENIE3 | 2,43 |
+| scGPT perturbasyon | 4,29 |
+| MI | 5,29 |
+| Spearman | 5,43 |
+| Pearson | 5,57 |
+| Geneformer attention | 5,71 |
+| GRNBoost2 | 7,14 |
+| Geneformer perturbasyon | 8,57 |
+| Rastgele | 9,57 |
+
+7 veri setiyle Nemenyi çok tutucudur; en iyi yöntemler aşağıdaki eşleştirilmiş testlerle karşılaştırılır. (Eski
+sürümdeki 22 koşu üzerinden Friedman p = 1,5×10⁻⁸ koşuları bağımsız saydığı için iyimserdi.)
 
 **İlk 20 tahminin isabeti:** scGPT attention 0,41, GENIE3 0,38.
 
-**Eşleştirilmiş testler (Wilcoxon, AUROC):**
+**Eşleştirilmiş testler (iki yönlü Wilcoxon, 7 veri seti; AUROC):**
 
-| Karşılaştırma | Fark | Galibiyet | p | Yorum |
-|---|---|---|---|---|
-| scGPT attention – eğitilmemiş kopyası | +0,104 | 19/22 | < 0,001 | **Ön eğitimde öğrenilmiş** |
-| scGPT attention – GENIE3 | +0,022 | 15/22 | 0,010 | Biraz daha iyi |
-| scGPT attention – GENIE3 (TF içi AUROC) | +0,044 | 19/22 | < 0,001 | Bir TF'nin gerçek hedeflerini ayırmada açıkça daha iyi |
-| scGPT attention – GENIE3 (EPR) | 2,62 / 2,83 | 10/22 | 0,80 | Listenin tepesinde fark yok |
-| scGPT perturbasyon – eğitilmemiş kopyası | +0,058 | 19/22 | < 0,001 | Öğrenilmiş |
-| scGPT perturbasyon – GENIE3 | −0,012 | 6/22 | 0,025 | GENIE3 biraz daha iyi |
-| Geneformer attention – eğitilmemiş kopyası | +0,019 | 9/22 | 0,73 | **Öğrenme kanıtı yok** |
-| Geneformer perturbasyon – eğitilmemiş kopyası | +0,021 | 11/22 | 0,15 | Yok (EPR'de küçük sinyal, p = 0,008) |
+| Karşılaştırma | Fark | Veri seti galibiyeti | p | Koşu galibiyeti | Yorum |
+|---|---|---|---|---|---|
+| scGPT attention – eğitilmemiş kopyası | +0,104 | 7/7 | 0,016 | 19/22 | **Ön eğitimde öğrenilmiş** |
+| scGPT attention – GENIE3 | +0,022 | 7/7 | 0,016 | 15/22 | Biraz daha iyi |
+| scGPT attention – GENIE3 (TF içi AUROC) | +0,044 | 7/7 | 0,016 | 19/22 | Bir TF'nin gerçek hedeflerini ayırmada daha iyi |
+| scGPT attention – GENIE3 (EPR) | 2,62 / 2,83 | 4/7 | 0,94 | 10/22 | Listenin tepesinde fark yok |
+| scGPT perturbasyon – eğitilmemiş kopyası | +0,058 | 7/7 | 0,016 | 19/22 | Öğrenilmiş |
+| scGPT perturbasyon – GENIE3 | −0,012 | 1/7 | 0,031 | 6/22 | GENIE3 biraz daha iyi |
+| Geneformer attention – eğitilmemiş kopyası | +0,019 | 5/7 | 0,30 | 9/22 | **Öğrenme kanıtı yok** |
+| Geneformer perturbasyon – eğitilmemiş kopyası | +0,021 | 5/7 | 0,11 | 11/22 | Yok (EPR'de de yok: 5/7, p = 0,078) |
+
+Not: eski sürüm aynı testleri 22 koşu üzerinden yapıyordu (ör. "p < 0,001", Geneformer perturbasyonu için "EPR'de
+küçük sinyal, p = 0,008"). Koşular bağımsız olmadığı için bu p değerleri iyimserdi. Ana sonuçlar veri seti düzeyinde
+de aynı; yalnızca Geneformer EPR iddiası düştü.
 
 **Referans ağa göre (ortalama AUROC):**
 
@@ -346,7 +360,7 @@ kaldığı yerden devam eder.
 |---|---|---|---|
 | Cell-type ChIP-seq | 0,542 | 0,515 | Herkes şansa yakın |
 | Non-specific ChIP-seq | 0,567 | 0,568 | Eşit |
-| **STRING** | **0,696** | 0,656 | scGPT attention 7 veri setinin **7'sinde** GENIE3'ü geçiyor |
+| **STRING** | **0,696** | 0,656 | scGPT attention 7 veri setinin **7'sinde** GENIE3'ü geçiyor (p = 0,016) |
 | lofgof (mESC) | 0,548 | 0,519 | En iyi: scGPT perturbasyon 0,601 |
 
 **Türe göre:** fare koşuları her yöntemde insan koşularından yüksek (scGPT attention: fare 0,618, insan 0,549).
@@ -381,7 +395,8 @@ kaldığı yerden devam eder.
 
 - **Eğitilmemiş kontrol:** scGPT okumaları 0,50–0,52. Eğitilmemiş Geneformer silme okuması şansın **altında** (0,44),
   çünkü silme konum kaymasına yol açıyor. Gerçek veride konum eşleşmeli null bu yüzden eklendi.
-- **Ön eğitim** perturbasyonu iyileştiriyor (+0,029), attention'ı anlamlı iyileştirmiyor.
+- **Ön eğitim** perturbasyonu iyileştiriyor (+0,029; 33 veri seti üzerinden p = 0,005, 11 ağ üzerinden p = 0,04),
+  attention'ı anlamlı iyileştirmiyor. Bir ağın 3 tekrarı bağımsız değildir; ağ düzeyindeki p daha dürüsttür.
 - **Veri eşleşmeli kontrol:** "ön eğitimli" avantajının çoğu veri miktarından geliyor.
 - **Hibrit GNN:**
   - yalnız klasik öncüller 0,688;
@@ -410,8 +425,8 @@ durdurma için kullanılır, 7. veri seti puanlanır.
 | *Karşılaştırma: scGPT attention / GENIE3 (aynı 21 koşu)* | *0,601 / 0,580* | *0,608 / 0,564* |
 
 **Eşleştirilmiş testler:**
-- hibrit – eğitilmemiş gömülü hibrit: +0,023, 15/21 galibiyet, **p = 0,08 (anlamlı değil)**;
-- hibrit – yalnız klasik: +0,171, p < 0,001.
+- hibrit – eğitilmemiş gömülü hibrit: +0,023, 7 veri setinin 5'inde, **p = 0,30 (anlamlı değil)**;
+- hibrit – yalnız klasik: +0,171, 7/7, p = 0,016.
 
 **Dikkat: 0,73'ü "daha iyi GRN çıkarımı" diye okumayın.** Dışarıda bırakılan veri setinin referans etiketlerinin
 birçoğu eğitim veri setlerinde de var:
@@ -433,7 +448,7 @@ merkez (hub)" bilgisini **ezberlemesine** yeter. Kanıtlar:
    | GENIE3 | 0,51 |
 
 İlk koşudan çıkarılabilecek tek sonuç: yayımlanmış modellerin gömüleri, eğitilmemiş gömülere göre anlamlı bir bilgi
-katmıyor (p = 0,08). Simülasyon kısmındaki sonuç da aynıydı (6.2).
+katmıyor (p = 0,30). Simülasyon kısmındaki sonuç da aynıydı (6.2).
 
 **Düzeltme: gen-ayrık protokol** (`scripts/run_official_gnn.py`, varsayılan `--gene-folds 3`)
 1. Her gen, insan sembolüne göre 3 kattan birine atanır. Fare genleri MGI ortologlarıyla insan sembolüne çevrilir; böylece
@@ -492,6 +507,12 @@ setleri tek bir ağı paylaşıyor ve gömüler yalnızca gen kimliğini taşıy
     yüksek skor alabilir. Bunun belirtisi, eğitilmemiş (bilgisiz) gömülerin de neredeyse aynı skoru almasıdır (6.3).
     Gerçek bir genelleme testi için bölme etiket düzeyinde yapılmalıdır. GNN artık gen-ayrık bölmeyle değerlendiriliyor
     (6.3).
+12. **Sahte tekrar (pseudo-replication).** 22 koşu yalnızca 7 veri setinden gelir: bir veri setinin 3 ağı aynı hücreleri
+    ve aynı model skorlarını kullanır. Koşuları bağımsız sayan bir test örneklem büyüklüğünü şişirir ve p değerlerini
+    küçültür. Bu yüzden testler veri setleri üzerinden yapılır ve GA'lar veri setlerini bütün olarak yeniden örnekler
+    (`grnfm/analysis/stats.py::cluster_bootstrap_ci`, `scripts/analyze_official.py::by_data_set`). Koşu düzeyindeki
+    testler raporda yalnızca karşılaştırma için durur. Simülasyonda da bir ağın 3 tekrarı bağımsız değildir; ana
+    sonuçlar 11 ağ üzerinden de geçerli.
 
 ---
 
@@ -503,6 +524,8 @@ setleri tek bir ağı paylaşıyor ve gömüler yalnızca gen kimliğini taşıy
 - Fare verisi insan modellerine ortologlarla verildi.
 - Model başına tek checkpoint kullanıldı ve ince ayar yapılmadı. Perturbasyon 200 hücreyle yapıldı.
 - Simülasyon kısmında modeller küçük ve ağlar 5–19 genlik. Sonuçlar gerçek modellere genellenemez.
+- Gerçek veride yalnızca 7 bağımsız veri seti var: en güçlü eşleştirilmiş sonuç 7/7 (p = 0,016); küçük farklar
+  ayırt edilemez.
 
 **Gelecek çalışmalar**
 - GNN'yi ağ-ayrık bölmeyle de denemek: eğitimde başka tür ağ, testte başka tür ağ.
@@ -597,27 +620,27 @@ anlatabilmesi ve gerekirse geliştirmesi** gereken şeyi söyler. Her kişi kend
 
 | Dosya | Satırlar | İçerik | Ne yapmalı |
 |---|---|---|---|
-| `grnfm/hybrid/gnn.py` | 32–49 | `build_prior_graph`: klasik skorların ortak sıralamasından kNN grafiği | GNN'nin grafiği nereden aldığı |
-| | 52–92 | `LinkGNN`: 2 GCN katmanı + kenar MLP'si + sıfırla başlatılan düğüm yolu | **Model mimarisi** |
-| | 95–118 | `VARIANTS` (prior_only, fm_only, gnn_graph_only, hybrid), `make_graph`, kayıp | Ablasyonlar |
-| | 121–179 | `graph_to` (GPU), `select_pairs` (126–134: gen katlarına göre çift seçimi), `train_link_model` (erken durdurma), `predict_matrix`, `leave_family_out` | |
+| `grnfm/hybrid/gnn.py` | 36–53 | `build_prior_graph`: klasik skorların ortak sıralamasından kNN grafiği | GNN'nin grafiği nereden aldığı |
+| | 56–96 | `LinkGNN`: 2 GCN katmanı + kenar MLP'si + sıfırla başlatılan düğüm yolu | **Model mimarisi** |
+| | 99–122 | `VARIANTS` (prior_only, fm_only, gnn_graph_only, hybrid), `make_graph`, kayıp | Ablasyonlar |
+| | 125–183 | `graph_to` (GPU), `select_pairs` (130–137: gen katlarına göre çift seçimi), `train_link_model` (erken durdurma), `predict_matrix`, `leave_family_out` | |
 | `scripts/run_official_gnn.py` | 1–48 | Açıklama: neden gen-ayrık protokol (etiket sızıntısı) | Sunumda anlatmalı |
 | | 57–106 | Sabitler, `load_run`, `gene_keys` ve `gene_folds` (insan sembolüne göre gen katları), `positive_pairs` (paylaşılan etiket oranı), `build_graph` | Gerçek veride GNN girdileri |
 | | 108–197 | Veri seti dışarıda bırakma × gen katları, 5 varyant, aynı çiftlerde referans yöntemler (`@gnn_pairs`), metrik yazımı | **Colab 7b'yi yeniden çalıştırıp sonucu yorumlamak** |
 | `grnfm/pipeline.py` | 308–370 | Simüle veride GNN (`_build_graph`, `_hybrid_task`, `stage_hybrid`) | |
 | `grnfm/analysis/stats.py` | 21–51 | `score_matrix`, `average_ranks`, `friedman`, `nemenyi_cd` | Bölüm 1.10'u sunar |
 | | 54–102 | `pairwise_wilcoxon` (Holm), `vs_random` | |
-| | 105–127 | `bootstrap_ci`, `summary_table`, `best_of_group` | |
+| | 105–147 | `bootstrap_ci`, `cluster_bootstrap_ci` (113–124: veri setlerini bütün olarak yeniden örnekler), `summary_table`, `best_of_group` | Uzman notu 12 |
 | `grnfm/analysis/interpret.py` | 25–137 | Hata taksonomisi (gerçek / ters / dolaylı...), motif geri çağırma, hub uyumu, karşılıklı baskılama | Biyolojik yorum (simülasyon) |
 | `grnfm/analysis/interactive.py` | 16–101 | İnteraktif ağ gezgininin HTML/JS'si | Canlı demo |
 | | 104–134 | `build_explorer` | |
-| `grnfm/analysis/figures.py` | 46–239 | Özet çubuklar, ısı haritası, CD diyagramı (99–142), taramalar, taksonomi | Şekilleri açıklamalı |
+| `grnfm/analysis/figures.py` | 46–239 | Özet çubuklar, ısı haritası, CD diyagramı (100–143), taramalar, taksonomi | Şekilleri açıklamalı |
 | `grnfm/analysis/naming.py` | 5–65 | Yöntem adları ve renk grupları | |
 | `grnfm/analysis/report.py` | 28–305 | `RESULTS.txt` bölümleri (41, 91, 123, 189, 215, 233, 293) | Kısım B raporu |
 | `scripts/analyze_official.py` | 39–47 | Okumalar, kontroller, null'lar, GNN yöntemleri, bilinen TF'ler | |
-| | 58–151 | Metrik yükleme, eşleştirilmiş test, şekil, top-edges, bilinen TF satırları | |
-| | 154–339 | Rapor: bölüm 1 (176), 2 (187), 3 (211), 4 (219), şekiller (230), gezgin/TF'ler (248), hibrit GNN (297–334) | **Kısım A raporunun tamamı** |
-| Testler | | `tests/test_hybrid_stats_viz.py`, `tests/test_official_adapters.py` (218–337) | |
+| | 50–182 | `_data_set`, `by_data_set` (veri seti ortalaması), metrik yükleme, `paired` (veri seti ve koşu düzeyinde test), `vs_random_by_data_set`, şekil, top-edges, bilinen TF satırları | |
+| | 184–390 | Rapor: bölüm 1 (209), 2 (220), 3 (249), 4 (257), şekiller (274), gezgin/TF'ler (293), hibrit GNN (342–380) | **Kısım A raporunun tamamı** |
+| Testler | | `tests/test_hybrid_stats_viz.py`, `tests/test_official_adapters.py` (218–380) | |
 
 **Bilge'nin yapılacakları**
 - Gerçek veride hibrit GNN'yi sunmak (6.3):
@@ -717,7 +740,7 @@ Colab'da GPU çalışma zamanında şu bölümleri çalıştırın:
 
 - **"0,60 AUROC düşük değil mi?"**
   Gerçek veride BEELINE çalışmasındaki yöntemlerin çoğu da şansa yakın (yaklaşık 0,5–0,6) skor alır. Önemli olan, eğitilmemiş kopyaya ve GENIE3'e göre
-  eşleştirilmiş farktır (p < 0,001 ve p = 0,01).
+  eşleştirilmiş farktır: ikisini de 7 veri setinin 7'sinde geçiyor (p = 0,016, 7 veri setiyle mümkün olan en küçük p).
 - **"Attention gerçekten düzenleme mi, yoksa birlikte ifade mi?"**
   STRING'de güçlü, ChIP-seq'te zayıf olması birlikte işlev / birlikte ifade bilgisine işaret ediyor. Nedensellik
   iddia etmiyoruz.

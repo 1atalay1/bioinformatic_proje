@@ -55,6 +55,17 @@ def _split_name(name: str):
     return parts[0], "_".join(parts[1:-1]), parts[-1]
 
 
+def _data_set(run: str) -> str:
+    """Cluster of a run = its data set: the reference networks of one data set share its cells and the models' scores,
+    so the runs of one data set are not independent and are resampled / tested together."""
+    return _split_name(run)[0]
+
+
+def by_data_set(M: pd.DataFrame) -> pd.DataFrame:
+    """Runs x methods -> data sets x methods (mean over the networks of each data set)."""
+    return M.groupby([_data_set(i) for i in M.index]).mean()
+
+
 def load_metrics(res: str) -> pd.DataFrame:
     files = sorted(glob.glob(os.path.join(res, "*_metrics.csv")))
     if not files:
@@ -80,14 +91,33 @@ def _table(T: pd.DataFrame, floatfmt=3) -> str:
 
 
 def paired(df, metric, a, b):
-    """Paired comparison of methods a and b over runs (two-sided Wilcoxon when there are >= 6 runs)."""
+    """Paired comparison of methods a and b (two-sided Wilcoxon, needs >= 6 pairs): over the DATA SETS (mean of the
+    runs of each data set; the valid test, ``p_datasets``) and, for reference, over the runs (``p_runs``, optimistic
+    because the runs of one data set are not independent)."""
     M = S.score_matrix(df, metric, [a, b])
     if a not in M.columns or b not in M.columns or M.empty:
         return None
-    w = S.pairwise_wilcoxon(M, reference=a)
-    r = w.iloc[0].to_dict()
-    return dict(metric=metric, a=a, b=b, runs=len(M), mean_a=float(M[a].mean()), mean_b=float(M[b].mean()),
-                mean_diff=r["mean_diff"], wins=r["wins"], losses=r["losses"], effect_r=r["effect_r"], p=r["p"])
+    r = S.pairwise_wilcoxon(M, reference=a).iloc[0].to_dict()
+    G = by_data_set(M)
+    g = S.pairwise_wilcoxon(G, reference=a).iloc[0].to_dict()
+    return dict(metric=metric, a=a, b=b, datasets=len(G), ds_wins=g["wins"], ds_losses=g["losses"], p_datasets=g["p"],
+                runs=len(M), mean_a=float(M[a].mean()), mean_b=float(M[b].mean()), mean_diff=r["mean_diff"],
+                wins=r["wins"], losses=r["losses"], effect_r=r["effect_r"], p_runs=r["p"])
+
+
+def vs_random_by_data_set(df, metric: str = "auroc") -> pd.DataFrame:
+    """Data sets on which each method beats the random baseline, and a one-sided Wilcoxon over the data sets
+    (uncorrected; with 7 data sets the smallest possible p is 0.008)."""
+    from scipy import stats as st
+    G = by_data_set(S.score_matrix(df, metric))
+    rows = []
+    for m in G.columns:
+        if m == "random":
+            continue
+        d = (G[m] - G["random"]).to_numpy()
+        p = st.wilcoxon(d, alternative="greater").pvalue if len(d) >= 6 and np.any(d != 0) else np.nan
+        rows.append(dict(method=m, datasets_above=f"{int((d > 0).sum())}/{len(d)}", p_datasets=p))
+    return pd.DataFrame(rows)
 
 
 def fig_released_vs_control(df, metric, chance, path):
@@ -170,22 +200,26 @@ def main():
            "=" * 100,
            f"{len(runs)} runs (data set x reference network): " + ", ".join(runs),
            "Every method is scored on the same gene panel of a run (genes known to both models) and the same reference "
-           "edges.\nMeans are over runs; 95% bootstrap CI over runs; rank 1 = best.  'untrained copy' = the same "
-           "architecture with random weights\n(a read-out that does not beat it has not learned anything).\n"]
+           "edges.\nMeans are over runs; rank 1 = best.  'untrained copy' = the same architecture with random weights "
+           "(a read-out that does not beat it has\nnot learned anything).  The reference networks of one data set share "
+           "its cells and the models' scores, so the runs of a data set are\nnot independent: 95% CIs resample whole data "
+           "sets, and tests are done over the data sets (mean of their runs; with 7 data sets the\nsmallest two-sided "
+           "Wilcoxon p is 0.016); tests over runs are shown for reference only.\n"]
 
     # ---- 1. main table per metric
     rep.append("\n1. MAIN COMPARISON\n" + "-" * 100)
     for metric, chance, label in METRICS:
         if metric not in df.columns:
             continue
-        T = S.summary_table(df, metric, main_m + ctrl_m)
+        T = S.summary_table(df, metric, main_m + ctrl_m, cluster=_data_set)
         if T.empty:
             continue
         T.to_csv(os.path.join(out, f"summary_{metric}.csv"), index=False)
         rep.append(f"{label} (chance = {chance}):\n" + _table(T) + "\n")
 
     # ---- 2. learned?  released vs untrained copy; vs GENIE3; vs random
-    rep.append("\n2. RELEASED WEIGHTS vs CONTROLS (paired over runs; two-sided Wilcoxon needs >= 6 runs)\n" + "-" * 100)
+    rep.append("\n2. RELEASED WEIGHTS vs CONTROLS (paired two-sided Wilcoxon: p_datasets over the data sets = the valid test; "
+               "p_runs over the runs, for reference)\n" + "-" * 100)
     prs = []
     for metric in ("auroc", "epr", "auroc_pertf"):
         for r, c in zip(READOUTS, CONTROLS):
@@ -203,8 +237,12 @@ def main():
     else:
         rep.append("  (no released-model read-outs in the results)\n")
     try:
-        V = S.vs_random(df[df.method.isin(main_m + ctrl_m)], "auroc")
-        rep.append("Better than the random baseline? (one-sided Wilcoxon over runs, Holm-corrected; AUROC)\n" + _table(V) + "\n")
+        sub = df[df.method.isin(main_m + ctrl_m)]
+        V = S.vs_random(sub, "auroc").rename(columns={"frac_datasets_above": "frac_runs_above"})
+        V = V.merge(vs_random_by_data_set(sub, "auroc"), on="method", how="left")
+        rep.append("Better than the random baseline? (AUROC; datasets_above / p_datasets: one-sided Wilcoxon over the data "
+                   "sets, uncorrected;\np / p_holm / better_than_random: over the runs, Holm-corrected, for reference)\n"
+                   + _table(V) + "\n")
     except ValueError:
         pass
 
@@ -218,21 +256,27 @@ def main():
 
     # ---- 4. Friedman / Nemenyi over the main methods
     M = S.score_matrix(df, "auroc", main_m)
-    fr = S.friedman(M)
+    G = by_data_set(M)
     rep.append("\n4. RANKING TEST (AUROC, main methods)\n" + "-" * 100)
+    fr = S.friedman(G)
     if np.isfinite(fr.get("p", np.nan)):
-        rep.append(f"Friedman p = {fr['p']:.3g} over {fr['n']} runs and {fr['k']} methods; Nemenyi critical difference "
-                   f"= {S.nemenyi_cd(fr['n'], fr['k']):.2f} (average ranks closer than this are not significantly different)")
-        rep.append(S.average_ranks(M).rename(index=pretty).round(2).to_string() + "\n")
+        rep.append(f"Over the data sets (mean of their runs): Friedman p = {fr['p']:.3g} over {fr['n']} data sets and "
+                   f"{fr['k']} methods; Nemenyi critical difference = {S.nemenyi_cd(fr['n'], fr['k']):.2f} (average ranks "
+                   "closer than this are not significantly different)")
+        rep.append(S.average_ranks(G).rename(index=pretty).round(2).to_string() + "\n")
     else:
-        rep.append("  needs >= 3 complete runs\n")
+        rep.append("  data-set level needs >= 3 data sets\n")
+    fr_r = S.friedman(M)
+    if np.isfinite(fr_r.get("p", np.nan)):
+        rep.append(f"For reference, over the {fr_r['n']} runs (not independent): Friedman p = {fr_r['p']:.3g}, average ranks:")
+        rep.append(S.average_ranks(M).rename(index=pretty).round(2).to_string() + "\n")
 
     # ---- figures
     made = []
     for metric, chance, label in METRICS[:3]:
         if len(S.score_matrix(df, metric, main_m)) >= 1:
             made.append(F.fig_summary(df, metric, main_m + _present(df, CONTROLS), os.path.join(fig_dir, f"real_{metric}_summary.png"),
-                                      f"Real BEELINE data: {label} per method", chance=chance))
+                                      f"Real BEELINE data: {label} per method", chance=chance, cluster=_data_set))
     for metric, center, label in (("auroc", 0.5, "AUROC"), ("epr", 1.0, "EPR")):
         if len(S.score_matrix(df, metric, main_m)) >= 1:
             made.append(F.fig_heatmap(df, metric, main_m + _present(df, CONTROLS), os.path.join(fig_dir, f"real_heatmap_{metric}.png"),
@@ -241,9 +285,10 @@ def main():
         p = fig_released_vs_control(df, metric, chance, os.path.join(fig_dir, f"real_released_vs_untrained_{metric}.png"))
         if p:
             made.append(p)
-    if len(M) >= 3 and M.shape[1] >= 3:
-        made.append(F.fig_cd(df, "auroc", main_m, os.path.join(fig_dir, "real_cd_auroc.png"),
-                             "Real BEELINE data: average rank by AUROC"))
+    if len(G) >= 3 and G.shape[1] >= 3:
+        gl = G.reset_index(names="dataset").melt(id_vars="dataset", var_name="method", value_name="auroc")
+        made.append(F.fig_cd(gl, "auroc", main_m, os.path.join(fig_dir, "real_cd_auroc.png"),
+                             f"Real BEELINE data: average rank by AUROC over the {len(G)} data sets"))
 
     # ---- interactive explorer + top edges + key regulators
     entries, edge_rows, bio = [], [], []
@@ -316,12 +361,12 @@ def main():
             rep.append("WARNING: no gene split - labels of the scored genes are shared with the training data sets "
                        "(same networks), so the GNN can memorise\ngene identities; compare only with the "
                        "untrained-embedding control.\n")
-        T = S.summary_table(df, "auroc", gnn_m + ref)
+        T = S.summary_table(df, "auroc", gnn_m + ref, cluster=_data_set)
         n_gnn = len(S.score_matrix(df, "auroc", gnn_m + ref))
         T.to_csv(os.path.join(out, "hybrid_summary.csv"), index=False)
         rep.append(f"AUROC over the {n_gnn} runs with a GNN result:\n" + _table(T) + "\n")
         for metric in ("aupr_ratio", "epr", "auroc_pertf"):
-            t = S.summary_table(df, metric, gnn_m + ref)[["method", "mean", "ci_low", "ci_high"]]
+            t = S.summary_table(df, metric, gnn_m + ref, cluster=_data_set)[["method", "mean", "ci_low", "ci_high"]]
             rep.append(f"{metric}:\n" + _table(t) + "\n")
         t = df[df.method.isin(gnn_m + ref)].pivot_table(index="method", columns="network", values="auroc", aggfunc="mean")
         t.index = [pretty(m) for m in t.index]
@@ -331,7 +376,8 @@ def main():
         if gp:
             P = pd.DataFrame(gp)
             P["a"], P["b"] = [pretty(m) for m in P.a], [pretty(m) for m in P.b]
-            rep.append("paired over runs (AUROC; two-sided Wilcoxon):\n" + P.round(3).to_string(index=False) + "\n")
+            rep.append("paired (AUROC; two-sided Wilcoxon; p_datasets over the data sets = the valid test, p_runs over the "
+                       "runs):\n" + P.round(3).to_string(index=False) + "\n")
 
     with open(os.path.join(out, "REPORT_official.txt"), "w", encoding="utf-8") as fh:
         fh.write("\n".join(rep) + "\n")

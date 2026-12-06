@@ -110,12 +110,32 @@ def bootstrap_ci(values, n_boot: int = 4000, alpha: float = 0.05, seed: int = 0)
     return float(v.mean()), float(np.quantile(means, alpha / 2)), float(np.quantile(means, 1 - alpha / 2))
 
 
-def summary_table(df: pd.DataFrame, metric: str, methods: list[str] | None = None) -> pd.DataFrame:
+def cluster_bootstrap_ci(M: pd.DataFrame, clusters, n_boot: int = 4000, alpha: float = 0.05,
+                         seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
+    """CI of the column means of ``M`` (rows = data sets / runs) that resamples whole CLUSTERS of rows, e.g. the runs
+    of one data set, which share cells and scores and are therefore not independent."""
+    labels = np.asarray(list(clusters))
+    uniq = list(dict.fromkeys(labels))
+    X = M.to_numpy(dtype=float)
+    sums = np.stack([X[labels == u].sum(0) for u in uniq])
+    cnt = np.array([(labels == u).sum() for u in uniq], dtype=float)
+    draws = np.random.default_rng(seed).integers(0, len(uniq), size=(n_boot, len(uniq)))
+    means = sums[draws].sum(1) / cnt[draws].sum(1)[:, None]
+    return np.quantile(means, alpha / 2, axis=0), np.quantile(means, 1 - alpha / 2, axis=0)
+
+
+def summary_table(df: pd.DataFrame, metric: str, methods: list[str] | None = None, cluster=None) -> pd.DataFrame:
+    """Mean, 95% bootstrap CI, median and average rank per method.  ``cluster`` (data set name -> cluster label)
+    switches to a cluster bootstrap: rows of one cluster are resampled together."""
     M = score_matrix(df, metric, methods)
     ranks = average_ranks(M)
+    if cluster is not None and len(M):
+        c_lo, c_hi = cluster_bootstrap_ci(M, [cluster(i) for i in M.index])
     rows = []
-    for m in M.columns:
+    for j, m in enumerate(M.columns):
         mean, lo, hi = bootstrap_ci(M[m])
+        if cluster is not None:
+            lo, hi = float(c_lo[j]), float(c_hi[j])
         rows.append(dict(method=m, mean=mean, ci_low=lo, ci_high=hi, median=float(M[m].median()), avg_rank=float(ranks[m])))
     return pd.DataFrame(rows).sort_values("avg_rank").reset_index(drop=True)
 

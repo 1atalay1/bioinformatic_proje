@@ -15,7 +15,11 @@ Evaluation: LEAVE-FAMILY-OUT transfer.  Within one replicate index (= one pretra
 embeddings live in the same space) the network is trained on the labelled graphs of the OTHER network families
 and applied to the held-out family.  Gene identities differ between families, hence the model cannot memorise
 node-level label statistics (a pair-level cross-validation does exactly that on 5-19-gene networks and is biased
-against the true edges: when a true edge is held out the training labels of its target look "emptier").
+against the true edges: when a true edge is held out the training labels of its target look "emptier").  The six
+synthetic networks reuse the gene NAMES g1, g2, ... (50-90% of their edges have the same names in another synthetic
+network), but the mini models' tokens are family-specific ("LI/g1" != "LL/g1", ``pretrain.build_vocab``) and the GNN
+never sees names, so no identity is shared.  On the REAL data one gene is one token in every data set and the
+reference networks are shared; ``scripts/run_official_gnn.py`` therefore uses gene-disjoint folds.
 Variants (ablation): ``prior_only`` (edge features, no embeddings), ``fm_only`` (embeddings, no edge features,
 no graph), ``gnn_graph_only`` (embeddings + prior graph), ``hybrid`` (everything).
 """

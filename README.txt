@@ -162,11 +162,13 @@ Open results/interactive_network.html in a browser for the interactive network e
 22 runs = 7 data sets x reference networks (ChIP-seq, Non-specific ChIP-seq, STRING for every data set; lofgof for
 mESC).  Genes per data set: significant TFs + 500 most variable genes, restricted to the common panel (genes known to
 both models): hESC 846, hHep 918, mDC 723, mESC 936, mHSC-E 667, mHSC-GM 593, mHSC-L 503 genes; 383-1071 cells.
-Every method is scored on the same panel and the same TF -> gene pairs.  Mean over runs [95% bootstrap CI].
+Every method is scored on the same panel and the same TF -> gene pairs.  Mean over runs [95% CI].  The networks of one
+data set share its cells and the models' scores, so the 22 runs are NOT independent: CIs resample whole data sets and
+tests are over the 7 data sets (mean of their runs; the smallest possible two-sided p with 7 data sets is 0.016).
 
 5R.1 Headline (AUROC, chance 0.5 | AUPR ratio, chance 1 | EPR, chance 1 | within-TF AUROC)
-     scGPT attention (released)       0.599 [0.564-0.636] | 1.97 | 2.62 | 0.605   <- best AUROC, best Friedman rank
-     GENIE3                           0.577 [0.546-0.610] | 2.04 | 2.83 | 0.561   <- best AUPR ratio and EPR
+     scGPT attention (released)       0.599 [0.567-0.636] | 1.97 | 2.62 | 0.605   <- best AUROC, best Friedman rank
+     GENIE3                           0.577 [0.546-0.611] | 2.04 | 2.83 | 0.561   <- best AUPR ratio and EPR
      scGPT perturbation (released)    0.565               | 1.45 | 1.93 | 0.542
      Mutual information / Pearson / Spearman   0.558 / 0.556 / 0.556 | 2.00-2.03 | 2.70-2.78 | 0.524-0.533
      TF expression only (null)        0.558               | 1.22 | 1.04 | 0.500
@@ -174,22 +176,26 @@ Every method is scored on the same panel and the same TF -> gene pairs.  Mean ov
      GRNBoost2                        0.536               | 1.54 | 2.47 | 0.521
      Geneformer perturbation (rel.)   0.511               | 1.06 | 1.25 | 0.502
      untrained copies                 scGPT attn 0.495, scGPT pert 0.508, Geneformer attn 0.523, Geneformer pert 0.490
-     Friedman p = 1.5e-08 (10 methods, 22 runs), Nemenyi CD = 2.89; average ranks: scGPT attention 2.73, GENIE3 3.50,
-     Geneformer attention 5.27, MI 5.32, Pearson 5.36, scGPT perturbation 5.41, Spearman 5.64, GRNBoost2 6.32,
-     Geneformer perturbation 7.32, random 8.14.  Precision of the top-20 edges: scGPT attention 0.41, GENIE3 0.38.
+     Friedman over the 7 data sets p = 6.6e-07 (10 methods), Nemenyi CD = 5.12; average ranks: scGPT attention 1.00 (best
+     on every data set), GENIE3 2.43, scGPT perturbation 4.29, MI 5.29, Spearman 5.43, Pearson 5.57, Geneformer
+     attention 5.71, GRNBoost2 7.14, Geneformer perturbation 8.57, random 9.57.  (With 7 data sets Nemenyi is very
+     conservative; the pairwise tests in 5R.2 compare the top methods.)  Precision of the top-20 edges: scGPT attention
+     0.41, GENIE3 0.38.
 
-5R.2 Released weights vs controls (paired Wilcoxon over the 22 runs, AUROC)
-     scGPT attention   vs its untrained copy  +0.104, 19/22 wins, p < 0.001   -> learned in pretraining
-                       vs GENIE3              +0.022, 15/22 wins, p = 0.010 (within-TF AUROC +0.044, 19/22, p < 0.001)
-                       EPR vs GENIE3          2.62 vs 2.83, p = 0.80 (no difference at the top of the list)
-     scGPT perturbation vs its untrained copy +0.058, p < 0.001;  vs GENIE3 -0.012, p = 0.025
-     Geneformer attention vs its untrained copy +0.019, 9/22 wins, p = 0.73   -> no evidence of learned regulation
-     Geneformer perturbation vs its untrained copy AUROC p = 0.15 (EPR 1.25 vs 0.95, p = 0.008: a small top-list signal)
+5R.2 Released weights vs controls (paired Wilcoxon over the 7 data sets, AUROC unless stated; wins = data sets)
+     scGPT attention   vs its untrained copy  +0.104, 7/7, p = 0.016   -> learned in pretraining
+                       vs GENIE3              +0.022, 7/7, p = 0.016 (within-TF AUROC +0.044, 7/7, p = 0.016)
+                       EPR vs GENIE3          2.62 vs 2.83, 4/7, p = 0.94 (no difference at the top of the list)
+     scGPT perturbation vs its untrained copy +0.058, 7/7, p = 0.016;  vs GENIE3 -0.012, 1/7, p = 0.031
+     Geneformer attention vs its untrained copy +0.019, 5/7, p = 0.30   -> no evidence of learned regulation
+     Geneformer perturbation vs its untrained copy AUROC 5/7, p = 0.11; EPR 5/7, p = 0.078 -> no evidence either
+     (Over the 22 runs the same tests give smaller p values, e.g. Geneformer perturbation EPR p = 0.008; they treat
+      the runs as independent and are optimistic - an earlier version of this README quoted them.)
 
 5R.3 By reference network (mean AUROC: scGPT attention | GENIE3 | best other)
      ChIP-seq (cell type)   0.542 | 0.515 | Geneformer attention untrained 0.546 - all methods near chance
      Non-specific ChIP-seq  0.567 | 0.568 | scGPT perturbation 0.562
-     STRING                 0.696 | 0.656 | MI 0.630 - scGPT attention beats GENIE3 on 7/7 data sets
+     STRING                 0.696 | 0.656 | MI 0.630 - scGPT attention beats GENIE3 on 7/7 data sets (p = 0.016)
      lofgof (mESC only)     0.548 | 0.519 | scGPT perturbation 0.601 (best)
      Mouse runs score higher than human runs for every method (scGPT attention 0.618 vs 0.549).
 
@@ -209,7 +215,7 @@ Every method is scored on the same panel and the same TF -> gene pairs.  Mean ov
      First protocol: leave-one-data-set-out per network; trained on 5 data sets, early stopping on a 6th, scores the 7th.
      AUROC: hybrid 0.734 | embeddings only 0.739 | embeddings + prior graph 0.731 | hybrid with the embeddings of the
      UNTRAINED models 0.711 | classical edge scores only 0.563   (same 21 runs: scGPT attention 0.601, GENIE3 0.580)
-     hybrid vs untrained-embedding hybrid  +0.023, 15/21 wins, p = 0.08;   hybrid vs classical-only  +0.171, p < 0.001
+     hybrid vs untrained-embedding hybrid  +0.023, 5/7 data sets, p = 0.30;   hybrid vs classical-only  +0.171, 7/7, p = 0.016
      Do NOT read 0.73 as better GRN inference.  Many reference labels of the held-out data set are labelled in the
      training data sets too: Non-specific ChIP-seq and STRING are one network per species, and mHSC-E/GM/L share one
      ChIP-seq network.  Any gene-specific node feature - even an untrained model's embedding - then lets the GNN memorise
@@ -219,7 +225,7 @@ Every method is scored on the same panel and the same TF -> gene pairs.  Mean ov
        - it is absent on the four cell-type ChIP-seq networks that occur in one data set only (hESC, hHep, mDC, mESC):
          hybrid 0.53, untrained embeddings 0.49, classical only 0.50, scGPT attention 0.54, GENIE3 0.51.
      The only supported conclusion of that run: the released embeddings add no significant information over untrained
-     ones (p = 0.08), as on the simulated data (5.7).
+     ones (p = 0.30 over the data sets), as on the simulated data (5.7).
      FIX - gene-disjoint protocol (scripts/run_official_gnn.py, default --gene-folds 3): genes are split into 3 folds by
      their human symbol (mouse genes via the MGI orthologs, so one gene has one fold everywhere).  For fold k the model
      is trained and early-stopped only on pairs whose regulator AND target lie outside fold k and scores the held-out
@@ -263,7 +269,7 @@ OTHER replicates (leave-replicate-out).
      correction.
    * Training regime (mean AUROC, scGPT attention / perturbation):  random 0.50/0.52, from scratch 0.67/0.70,
      pretrained 0.68/0.73, pretrained+fine-tuned 0.69/0.74.  Pretraining helps perturbation (+0.029, Wilcoxon p = 0.005
-     uncorrected), not attention (+0.017, p = 0.65).  Fine-tuning adds nothing significant.
+     uncorrected over the 33 data sets; p = 0.04 over the 11 networks), not attention (+0.017, p = 0.65).  Fine-tuning adds nothing significant.
    * Data-matched classical control: GENIE3 run on exactly the cells the pretrained models saw (other replicates of
      the same network) scores 0.699 (0.702 on the evaluated cells); scGPT-mini perturbation still leads it by +0.029 (p = 0.017
      uncorrected), scGPT-mini attention does not (-0.014, p = 0.78).  So most of the "pretrained" advantage over classical
@@ -386,7 +392,13 @@ OTHER replicates (leave-replicate-out).
      with the "TF expression only" null and with within-TF AUROC.
    * Hybrid GNN: leave-one-data-set-out alone is not label-disjoint on the real data (shared networks, 5R.5), hence the
      gene-disjoint protocol; it scores about 1/3 of the pairs (same-fold pairs) and never transfers to unseen networks.
+   * Only 7 independent data sets: the strongest possible paired result is 7/7 (p = 0.016), and small effects cannot be
+     resolved.
    Part B (simulated data):
+   * The 3 replicates of a network share the network; the tests in results/RESULTS.txt treat the 33 data sets as
+     independent.  Over the 11 networks the conclusions hold (scGPT-mini read-outs > chance, p <= 0.005; scGPT-mini
+     vs GENIE3 not significant; Geneformer-mini not above chance); only 'pretraining helps perturbation' weakens to
+     p = 0.04.
    * Mini models, simulated data (section 0, part B).  Real cells have thousands of genes, real pretraining corpora are
      ~10^7 cells, and real references (ChIP-seq, STRING) are noisy and incomplete; simulated data have a clean,
      complete ground truth and a very small gene panel (5-19 genes; 100 for SERGIO).  With so few genes a

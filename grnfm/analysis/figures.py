@@ -43,8 +43,9 @@ def _legend_groups(ax, groups, loc="lower right"):
 
 
 # ---------------------------------------------------------------------------------------------- summary bars
-def fig_summary(df, metric, methods, path, title, chance=None):
-    T = S.summary_table(df, metric, methods).iloc[::-1]
+def fig_summary(df, metric, methods, path, title, chance=None, cluster=None):
+    """``cluster``: data set name -> cluster label for a cluster bootstrap CI (see stats.summary_table)."""
+    T = S.summary_table(df, metric, methods, cluster=cluster).iloc[::-1]
     fig, ax = plt.subplots(figsize=(7.2, 0.34 * len(T) + 1.2))
     cols = [GROUP_COLORS[group(m)] for m in T.method]
     y = np.arange(len(T))
