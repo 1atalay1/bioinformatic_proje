@@ -1,0 +1,114 @@
+{
+ "dataset": "mHSC-GM_STRING_500",
+ "device": "cuda",
+ "settings": {
+  "dataset_dir": null,
+  "beeline_root": "external/BEELINE",
+  "dataset": "mHSC-GM",
+  "network": "ChIP-seq",
+  "networks": [
+   "ChIP-seq",
+   "Non-specific-ChIP-seq",
+   "STRING"
+  ],
+  "n_top_genes": 500,
+  "eval_universe": "beeline",
+  "input_scale": "auto",
+  "ortholog_map": "external/HOM_MouseHumanSequence.rpt",
+  "scgpt_dir": "external/models/scGPT_human",
+  "geneformer_dir": "external/models/Geneformer/Geneformer-V1-10M",
+  "gf_dict_dir": "external/models/Geneformer/geneformer/gene_dictionaries_30m",
+  "gf_token_dict": null,
+  "gf_median_dict": null,
+  "gf_name_id_dict": null,
+  "gf_max_len": 2048,
+  "gf_special_tokens": "auto",
+  "gf_null": "position_matched",
+  "gf_layer": -2,
+  "gf_panel_only": false,
+  "random_init_control": true,
+  "device": "cuda",
+  "batch_size": 64,
+  "pert_batch_size": 64,
+  "attn_cells": 500,
+  "pert_cells": 200,
+  "pert_masks": 8,
+  "genie3_trees": 300,
+  "n_jobs": 48,
+  "skip_classical": false,
+  "no_common_panel": false,
+  "out": "results_official",
+  "skip_existing": true,
+  "no_cache": false
+ },
+ "mouse_to_human_orthologs": 18781,
+ "panel": {
+  "genes_total": 632,
+  "genes_known_scgpt": 603,
+  "genes_known_geneformer": 593,
+  "genes_common": 593
+ },
+ "networks_scored_together": [
+  "mHSC-GM_ChIP-seq_500",
+  "mHSC-GM_Non-specific-ChIP-seq_500",
+  "mHSC-GM_STRING_500"
+ ],
+ "scGPT": {
+  "missing_keys": [],
+  "unused_checkpoint_keys": [
+   "flag_encoder.weight",
+   "mvc_decoder.W.weight",
+   "mvc_decoder.gene2query.bias",
+   "mvc_decoder.gene2query.weight"
+  ],
+  "genes_kept": 593,
+  "genes_total": 593,
+  "n_layers": 12,
+  "d_model": 512,
+  "random_init": false,
+  "seconds": 79.1
+ },
+ "Geneformer": {
+  "genes_kept": 593,
+  "genes_total": 593,
+  "cells_used": 889,
+  "context_genes": 4762,
+  "mean_tokens_per_cell": 2044.0652418447694,
+  "special_tokens": false,
+  "max_len": 2048,
+  "n_layers": 6,
+  "d_model": 256,
+  "random_init": false,
+  "seconds": 104.5
+ },
+ "scGPT_randinit": {
+  "missing_keys": [],
+  "unused_checkpoint_keys": [],
+  "genes_kept": 593,
+  "genes_total": 593,
+  "n_layers": 12,
+  "d_model": 512,
+  "random_init": true,
+  "seconds": 79.9
+ },
+ "Geneformer_randinit": {
+  "genes_kept": 593,
+  "genes_total": 593,
+  "cells_used": 889,
+  "context_genes": 4762,
+  "mean_tokens_per_cell": 2044.0652418447694,
+  "special_tokens": false,
+  "max_len": 2048,
+  "n_layers": 6,
+  "d_model": 256,
+  "random_init": true,
+  "seconds": 104.5
+ },
+ "seconds": {
+  "scGPT": 79.1,
+  "Geneformer": 104.5,
+  "scGPT_randinit": 79.9,
+  "Geneformer_randinit": 104.5,
+  "classical": 26.5
+ }
+}

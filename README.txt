@@ -2,43 +2,32 @@
  Reverse Engineering Gene Regulatory Networks from Single-Cell Foundation Models:
  Do scGPT and Geneformer Learn Gene Regulation?
 ================================================================================================
- (Turkce ozet icin:  PROJE_ANLATIMI_TR.txt      |      plain-language overview:  PROJECT_OVERVIEW_EN.txt)
+ Turkish guide from the basics to expert level, with the team's responsibilities:  PROJE_REHBERI.md
 
 
-0. READ THIS FIRST - WHAT IS REAL AND WHAT IS NOT
+0. READ THIS FIRST - THE TWO PARTS OF THE PROJECT
 ------------------------------------------------------------------------------------------------
-The project was implemented and run in a sandbox WITHOUT access to the sites that host the real
-material (zenodo.org, huggingface.co, drive.google.com were blocked).  Consequently:
-
-  * The REAL pretrained scGPT ("whole-human") and Geneformer checkpoints were NOT available.
-    All "foundation-model" results in this package come from MINI models that were trained here:
-        - "scGPT-mini"      : the scGPT architecture (same layer / parameter names as the official code),
-                              trained with scGPT's masked-value-prediction objective
-        - "Geneformer-mini" : a HuggingFace BertForMaskedLM (= the Geneformer architecture), trained on
-                              Geneformer's rank-value encoding with masked-gene prediction
-    They have d_model=64, 2 layers (the originals: 512/12 and 256/6 ... 768/12), and were "pretrained" on ~12k
-    simulated cells, not on 30 million real ones.  Therefore the numbers answer the question
-        "does the attention / in-silico-perturbation machinery of a transformer trained with these
-         objectives recover regulation, and under which conditions?"      (controlled, ground truth known)
-    and NOT the question
+  PART A - REAL MODELS, REAL DATA  (results_official/, section 5R and 6)
+    The RELEASED scGPT "whole-human" (12 layers, d=512) and Geneformer V1-10M (6 layers, d=256) checkpoints were
+    run on the seven real BEELINE scRNA-seq data sets (hESC, hHep, mDC, mESC, mHSC-E, mHSC-GM, mHSC-L) against
+    their reference networks (cell-type ChIP-seq, non-specific ChIP-seq, STRING, mESC lofgof): 22 runs on a Colab
+    GPU (notebooks/colab_real_models.ipynb), together with the classical methods on the same gene panel and with
+    untrained copies of both models as controls.  This part answers the project question
         "does the released scGPT / Geneformer model contain regulatory knowledge?"
-    The second question needs the real weights.  Everything required to ask it is implemented and tested
-    with mock checkpoints:  grnfm/models/official.py, scripts/run_official_fm.py, scripts/download_real_data.py
-    (section 6).  Please do not quote the mini-model numbers as results for the released models.
+    Results: results_official/analysis/REPORT_official.txt (figures in results_official/analysis/figures/).
 
-  * The REAL BEELINE experimental data sets (hESC, hHep, mDC, mESC, mHSC-*) and their ChIP-seq / STRING
-    reference networks (Zenodo) were NOT available either.  The benchmark therefore uses
-        - the six BEELINE *synthetic* networks (LI, LL, CY, BF, BFC, TF) and the four BEELINE *curated*
-          Boolean models (GSD, HSC, mCAD, VSC), simulated with a re-implementation of the BoolODE protocol
-          (the model files are the ones published by the BEELINE authors; my GSD reference network equals
-          BEELINE's published one: 79/79 edges, 79/79 signs),
-        - SERGIO's published 100-gene data set (DS1) with technical noise (library size, outliers, dropout,
-          UMI sampling) added, and the 400-gene DS2 as an optional scalability case study.
-    A loader for the real BEELINE archive exists (grnfm.data.datasets.load_beeline_real) but was not run
-    against real data.
+  PART B - MINI MODELS, SIMULATED DATA  (results/, section 5)
+    A controlled benchmark with known ground truth: small models with the scGPT / Geneformer architectures and
+    training objectives ("scGPT-mini", "Geneformer-mini": d_model=64, 2 layers, pretrained on ~12k simulated
+    cells) on the six BEELINE synthetic networks (LI, LL, CY, BF, BFC, TF), the four BEELINE curated Boolean
+    models (GSD, HSC, mCAD, VSC; simulated with a re-implementation of the BoolODE protocol - the GSD reference
+    equals BEELINE's: 79/79 edges and signs) and SERGIO DS1/DS2 with added technical noise.  It answers
+        "does the attention / in-silico-perturbation machinery of a transformer trained with these objectives
+         recover regulation, and under which conditions (cells, dropout, network type)?"
+    Do not quote the mini-model numbers as results for the released models.
 
-  * Nothing in this package fabricates or edits results: every table / figure in results/ is produced by
-    "python run_all.py" from the code in this folder.
+  Nothing in this package fabricates or edits results: results/ is produced by "python run_all.py",
+  results_official/ by the notebook (scripts/run_official_fm.py + scripts/analyze_official.py).
 
 
 1. QUESTION AND DESIGN
@@ -91,7 +80,9 @@ Controls that make the claims interpretable (this is the heart of the design):
    models/official.py          adapters that run released checkpoints through the same read-outs [Emir]
    grn/attention.py            attention-based GRN extraction                                  [Emir]
    grn/perturbation.py         in silico perturbation GRN extraction                           [Emir]
-   grn/embeddings.py           gene embeddings from the models (hybrid node features)
+   grn/embeddings.py           gene embeddings from the models (hybrid node features)          [Emir]
+   grn/device.py               CPU / CUDA / MPS device helpers                                 [Emir]
+   data/orthologs.py           mouse -> human gene symbols (MGI 1:1 orthologs)                 [Osman]
    hybrid/gnn.py               hybrid GNN (dense GCN, residual edge decoder, leave-family-out)  [Bilge]
    analysis/stats.py           Friedman / Nemenyi / Wilcoxon-Holm / bootstrap                  [Bilge]
    analysis/interpret.py       error taxonomy, motif recall, hubs, mutual-inhibition switches  [Bilge]
@@ -100,18 +91,22 @@ Controls that make the claims interpretable (this is the heart of the design):
    pipeline.py                 orchestration (multiprocessing)
  scripts/run_official_fm.py    run REAL scGPT / Geneformer checkpoints on any data set
  scripts/download_real_data.py fetches real BEELINE data + weights + orthologs (needs internet; .sh = wrapper)
+ scripts/run_official_gnn.py   hybrid GNN on the real runs (released-model embeddings + classical priors)
  scripts/analyze_official.py   tables, tests, figures and network explorer from the real-model runs
  notebooks/colab_real_models.ipynb   runs the released models on all real data sets on a Colab GPU
- tests/                        33 unit / integration tests (pytest)
- data/benchmark/               every data set used (BEELINE format: ExpressionData.csv, refNetwork.csv, TFs.csv, ...)
- results/                      RESULTS.txt (all tables+statistics), figures/*.png, *.csv, interactive_network.html
+ tests/                        39 unit / integration tests (pytest)
+ data/benchmark/               every simulated data set (BEELINE format: ExpressionData.csv, refNetwork.csv, TFs.csv, ...)
+ results/                      part B: RESULTS.txt (all tables+statistics), figures/*.png, *.csv, interactive_network.html
+ results_official/             part A: <run>_metrics.csv / _runinfo.json per data set x network, logs/, analysis/
+                               (REPORT_official.txt, figures, interactive_network_real.html); the large score
+                               matrices, saved panels and step cache stay on Google Drive (not in git)
 
 
 3. INSTALL AND RUN
 ------------------------------------------------------------------------------------------------
    python -m venv venv && source venv/bin/activate
    pip install -r requirements.txt                 # CPU-only torch is enough
-   python -m pytest -q tests                       # ~2-5 min, 33 tests
+   python -m pytest -q tests                       # ~7 min, 39 tests
    python run_all.py --quick                       # smoke test, a few minutes, writes to /tmp/grn_quick
    python run_all.py                               # full benchmark (about 1.5-2 h on 4 CPU cores)
    python run_all.py --stage analysis              # rebuild tables/figures/report from saved results
@@ -162,10 +157,59 @@ Open results/interactive_network.html in a browser for the interactive network e
    mutual-inhibition switches of the curated networks.
 
 
-5. RESULTS (generated by this code; copy of the key numbers - the full tables are in results/RESULTS.txt)
+5R. RESULTS, PART A - RELEASED MODELS ON REAL BEELINE DATA (full report: results_official/analysis/REPORT_official.txt)
+------------------------------------------------------------------------------------------------
+22 runs = 7 data sets x reference networks (ChIP-seq, Non-specific ChIP-seq, STRING for every data set; lofgof for
+mESC).  Genes per data set: significant TFs + 500 most variable genes, restricted to the common panel (genes known to
+both models): hESC 846, hHep 918, mDC 723, mESC 936, mHSC-E 667, mHSC-GM 593, mHSC-L 503 genes; 383-1071 cells.
+Every method is scored on the same panel and the same TF -> gene pairs.  Mean over runs [95% bootstrap CI].
+
+5R.1 Headline (AUROC, chance 0.5 | AUPR ratio, chance 1 | EPR, chance 1 | within-TF AUROC)
+     scGPT attention (released)       0.599 [0.564-0.636] | 1.97 | 2.62 | 0.605   <- best AUROC, best Friedman rank
+     GENIE3                           0.577 [0.546-0.610] | 2.04 | 2.83 | 0.561   <- best AUPR ratio and EPR
+     scGPT perturbation (released)    0.565               | 1.45 | 1.93 | 0.542
+     Mutual information / Pearson / Spearman   0.558 / 0.556 / 0.556 | 2.00-2.03 | 2.70-2.78 | 0.524-0.533
+     TF expression only (null)        0.558               | 1.22 | 1.04 | 0.500
+     Geneformer attention (released)  0.542               | 1.14 | 0.94 | 0.522
+     GRNBoost2                        0.536               | 1.54 | 2.47 | 0.521
+     Geneformer perturbation (rel.)   0.511               | 1.06 | 1.25 | 0.502
+     untrained copies                 scGPT attn 0.495, scGPT pert 0.508, Geneformer attn 0.523, Geneformer pert 0.490
+     Friedman p = 1.5e-08 (10 methods, 22 runs), Nemenyi CD = 2.89; average ranks: scGPT attention 2.73, GENIE3 3.50,
+     Geneformer attention 5.27, MI 5.32, Pearson 5.36, scGPT perturbation 5.41, Spearman 5.64, GRNBoost2 6.32,
+     Geneformer perturbation 7.32, random 8.14.  Precision of the top-20 edges: scGPT attention 0.41, GENIE3 0.38.
+
+5R.2 Released weights vs controls (paired Wilcoxon over the 22 runs, AUROC)
+     scGPT attention   vs its untrained copy  +0.104, 19/22 wins, p < 0.001   -> learned in pretraining
+                       vs GENIE3              +0.022, 15/22 wins, p = 0.010 (within-TF AUROC +0.044, 19/22, p < 0.001)
+                       EPR vs GENIE3          2.62 vs 2.83, p = 0.80 (no difference at the top of the list)
+     scGPT perturbation vs its untrained copy +0.058, p < 0.001;  vs GENIE3 -0.012, p = 0.025
+     Geneformer attention vs its untrained copy +0.019, 9/22 wins, p = 0.73   -> no evidence of learned regulation
+     Geneformer perturbation vs its untrained copy AUROC p = 0.15 (EPR 1.25 vs 0.95, p = 0.008: a small top-list signal)
+
+5R.3 By reference network (mean AUROC: scGPT attention | GENIE3 | best other)
+     ChIP-seq (cell type)   0.542 | 0.515 | Geneformer attention untrained 0.546 - all methods near chance
+     Non-specific ChIP-seq  0.567 | 0.568 | scGPT perturbation 0.562
+     STRING                 0.696 | 0.656 | MI 0.630 - scGPT attention beats GENIE3 on 7/7 data sets
+     lofgof (mESC only)     0.548 | 0.519 | scGPT perturbation 0.601 (best)
+     Mouse runs score higher than human runs for every method (scGPT attention 0.618 vs 0.549).
+
+5R.4 Reading the result
+     * scGPT (released whole-human weights) carries information about TF -> target relations that its untrained copy
+       does not have; its attention ranks targets at least as well as GENIE3 on the same cells and is clearly better
+       WITHIN each TF (which targets of a TF are real), while GENIE3 is as good or better at the very top of the list.
+     * The signal is strongest against STRING (functional/protein associations), weak against cell-type ChIP-seq -
+       the attention reflects co-function / co-expression knowledge more than cell-type-specific binding.
+     * Geneformer V1-10M shows no read-out that beats its untrained copy in AUROC.
+     * Confound: on mHSC ChIP-seq the "TF expression only" null predictor reaches up to 0.742 (mHSC-GM): highly
+       expressed TFs have many reference targets.  Within-TF AUROC removes this effect and is reported for that reason.
+     * Hybrid GNN on the real runs (scripts/run_official_gnn.py, notebook section 7b) needs the score matrices on Google
+       Drive and a GPU; its results go to results_official/hybrid/ and appear as section 7 of REPORT_official.txt.
+
+
+5. RESULTS, PART B - MINI MODELS ON SIMULATED DATA (key numbers; full tables in results/RESULTS.txt)
 ------------------------------------------------------------------------------------------------
 All numbers: 33 data sets (30 BoolODE simulations + 3 SERGIO DS1 replicates), mean over data sets, 95% bootstrap CI
-over data sets in results/RESULTS.txt.  "mini" = the small models trained here (section 0).  Pretrained = pretrained on
+over data sets in results/RESULTS.txt.  "mini" = the small models trained here (section 0, part B).  Pretrained = pretrained on
 OTHER replicates (leave-replicate-out).
 
 5.1 Headline (mean AUROC | mean AUPR ratio | Friedman average rank by AUROC; 1 = best of 10 methods)
@@ -279,9 +323,12 @@ OTHER replicates (leave-replicate-out).
       (all networks of a data set at once: --networks ChIP-seq Non-specific-ChIP-seq STRING --skip-existing; the
        models run once per data set - same genes and cells - and every finished step is cached in
        results_official/cache/, so an interrupted run resumes; the notebook has one cell per data set)
-   3. python scripts/analyze_official.py --results results_official
-         REPORT_official.txt (released weights vs untrained copy / GENIE3 / chance, by network and species, ranking),
-         figures/real_*.png and interactive_network_real.html in results_official/analysis/
+   3. python scripts/run_official_gnn.py --results results_official          (optional, GPU: minutes; CPU: ~14 h)
+         hybrid GNN with the released-model embeddings, leave-one-data-set-out per network type, ablations and the
+         untrained-embedding control -> results_official/hybrid/<run>_metrics.csv
+   4. python scripts/analyze_official.py --results results_official
+         REPORT_official.txt (released weights vs untrained copy / GENIE3 / chance, by network and species, ranking,
+         hybrid GNN when present), figures/real_*.png and interactive_network_real.html in results_official/analysis/
    On Colab the private repository is cloned with a GitHub token stored as the Colab secret GH_TOKEN (see the notebook).
    What the script does:
      * data: BEELINE's own gene selection (utils/generateExpInputs.py: Bonferroni p < 0.01, significant TFs +
@@ -303,7 +350,17 @@ OTHER replicates (leave-replicate-out).
 
 7. LIMITATIONS (please read before quoting numbers)
 ------------------------------------------------------------------------------------------------
-   * Mini models, simulated data (section 0).  Real cells have thousands of genes, real pretraining corpora are
+   Part A (real data):
+   * Reference networks are incomplete and of different kinds; ChIP-seq marks binding, not regulation, and is dense
+     for some cell types (mHSC 52-58% of the evaluated pairs), which pushes every AUROC towards 0.5.
+   * Only the genes known to both models are evaluated (503-936 genes per data set), not the whole transcriptome.
+   * Mouse data are mapped to human symbols (MGI 1:1 orthologs) because both models are human models.
+   * One checkpoint per model (scGPT whole-human, Geneformer V1-10M), no fine-tuning; 200 cells per perturbation
+     read-out; attention averaged over all layers and heads (fixed a priori).
+   * The node-level confound (highly expressed TFs have more reference targets) inflates AUROC on some runs; compare
+     with the "TF expression only" null and with within-TF AUROC.
+   Part B (simulated data):
+   * Mini models, simulated data (section 0, part B).  Real cells have thousands of genes, real pretraining corpora are
      ~10^7 cells, and real references (ChIP-seq, STRING) are noisy and incomplete; simulated data have a clean,
      complete ground truth and a very small gene panel (5-19 genes; 100 for SERGIO).  With so few genes a
      directed edge is hard to separate from indirect effects, and per-data-set AUROCs have wide uncertainty

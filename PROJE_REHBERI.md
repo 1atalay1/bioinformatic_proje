@@ -1,0 +1,679 @@
+# Proje Rehberi: Tek Hücre Temel Modellerinden Gen Düzenleyici Ağların Tersine Mühendisliği
+
+**Reverse Engineering Gene Regulatory Networks from Single-Cell Foundation Models: Do scGPT and Geneformer Learn Gene Regulation?**
+
+Bu belge projeyi sıfırdan başlayıp uzman seviyesine kadar anlatır. Ekipteki herkes (Osman, Emir, Bilge) projenin tamamını
+anlayabilsin ve kendi kısmını sunabilsin diye yazıldı. Bölüm 9'da kişi başına sorumlu olunan dosyalar ve satır aralıkları var.
+
+İngilizce teknik özet için `README.txt`, sayıların tamamı için `results_official/analysis/REPORT_official.txt` (gerçek veri)
+ve `results/RESULTS.txt` (simülasyon) dosyalarına bakın.
+
+---
+
+## İçindekiler
+
+0. [Tek paragrafta proje](#0-tek-paragrafta-proje)
+1. [Seviye 1 – Temel kavramlar (sıfırdan)](#1-seviye-1--temel-kavramlar-sıfırdan)
+2. [Seviye 2 – Araştırma sorusu ve deney tasarımı](#2-seviye-2--araştırma-sorusu-ve-deney-tasarımı)
+3. [Veri setleri](#3-veri-setleri)
+4. [Kullanılan araçlar ve modeller](#4-kullanılan-araçlar-ve-modeller)
+5. [Seviye 3 – Veri işleme hattı adım adım](#5-seviye-3--veri-işleme-hattı-adım-adım)
+6. [Sonuçlar](#6-sonuçlar)
+7. [Seviye 4 – Uzman notları](#7-seviye-4--uzman-notları)
+8. [Sınırlamalar ve gelecek çalışmalar](#8-sınırlamalar-ve-gelecek-çalışmalar)
+9. [Ekip görev dağılımı: dosyalar ve satırlar](#9-ekip-görev-dağılımı-dosyalar-ve-satırlar)
+10. [Klasör yapısı](#10-klasör-yapısı)
+11. [Nasıl çalıştırılır](#11-nasıl-çalıştırılır)
+12. [Sunum önerisi ve olası jüri soruları](#12-sunum-önerisi-ve-olası-jüri-soruları)
+13. [Kaynaklar](#13-kaynaklar)
+
+---
+
+## 0. Tek paragrafta proje
+
+Hücrelerde bazı genler (transkripsiyon faktörleri, TF) başka genlerin ne kadar çalışacağını kontrol eder. Bu kontrol
+ilişkilerinin haritasına **gen düzenleyici ağ (GRN)** denir. scGPT ve Geneformer, milyonlarca tek hücrenin gen ifadesiyle
+önceden eğitilmiş büyük yapay zekâ modelleridir (**temel model**, *foundation model*). Bu modellerin eğitim sırasında gen
+düzenlemesini "kendiliğinden öğrendiği" iddia edilir. Biz bu iddiayı test ettik. İki yoldan modellerin içine baktık:
+**dikkat (attention) ağırlıkları** ve **in-silico perturbasyon** (bilgisayarda bir TF'yi kapatıp etkisini ölçmek). Böylece
+modellerden bir GRN çıkardık. Bu ağları 7 gerçek tek hücre veri setinde (BEELINE) bilinen referans ağlarla
+karşılaştırdık. Aynı veride klasik yöntemleri (Pearson, Spearman, karşılıklı bilgi, GENIE3, GRNBoost2) de çalıştırdık.
+En önemli kontrol, aynı modelin **eğitilmemiş (rastgele ağırlıklı) kopyasıdır**: gerçek model onu geçemiyorsa hiçbir şey
+öğrenmemiştir. Sonuç kısaca şöyle:
+
+- **scGPT öğrenmiş.** Attention çıktısı eğitilmemiş kopyasını açıkça geçiyor ve GENIE3'ten biraz daha iyi sıralama yapıyor.
+- **Geneformer'da öğrenme kanıtı yok.**
+- Sinyal en güçlü olarak STRING ağında, en zayıf olarak hücre tipine özgü ChIP-seq ağında görülüyor.
+
+Ayrıca kontrollü bir **simülasyon** kısmı ve bir **hibrit GNN** (model gömüleri ile klasik yöntemleri birleştiren grafik
+sinir ağı) var.
+
+---
+
+## 1. Seviye 1 – Temel kavramlar (sıfırdan)
+
+### 1.1 Gen, ifade, transkripsiyon faktörü
+- **Gen**, DNA'daki bir talimattır. Gen "çalıştığında" (ifade edildiğinde) önce RNA, sonra protein üretilir.
+- **Gen ifadesi**, bir genin bir hücrede ne kadar RNA ürettiğidir. RNA dizileme (RNA-seq) bunu sayar.
+- **Transkripsiyon faktörü (TF)**, başka genlerin DNA'sına bağlanıp onları açan (aktive eden) veya kapatan (baskılayan)
+  proteindir. Örnekler: NANOG ve POU5F1 kök hücrede, HNF4A ve FOXA1/2 karaciğerde.
+- **Hedef gen**, bir TF'nin kontrol ettiği gendir.
+
+### 1.2 Gen düzenleyici ağ (GRN)
+- Düğümler genlerdir. **Yönlü kenar** "TF → hedef" demektir, yani TF hedefi düzenler.
+- Kenarın **işareti** olabilir: + aktivasyon, − baskılama.
+- GRN doğrudan gözlenemez. Deneylerle (ChIP-seq, gen susturma) kısmen ölçülür ya da ifade verisinden **tahmin edilir**
+  (GRN çıkarımı).
+
+### 1.3 Tek hücre RNA dizileme (scRNA-seq)
+- Klasik RNA-seq binlerce hücrenin ortalamasını ölçer. scRNA-seq ise **her hücreyi ayrı** ölçer.
+- Çıktısı bir **ifade matrisidir**: satırlar genler, sütunlar hücreler (BEELINE dosyalarında `ExpressionData.csv`).
+- **Dropout**: düşük ifade edilen bir gen teknik nedenle 0 okunabilir. Bu yüzden veri gürültülü ve seyrektir.
+- **Normalizasyon**: hücreler arasında dizileme derinliği farklıdır. Değerler ölçeklenir ve log alınır, log(x+1).
+
+### 1.4 GRN çıkarımı neden zor?
+- **Korelasyon nedensellik değildir.** İki gen birlikte artıyorsa ikisini de üçüncü bir TF düzenliyor olabilir.
+- Yön belirsizdir: A–B ilişkisi A→B mi, B→A mı?
+- Gerçek referans ağlar eksiktir ve gürültülüdür. Örneğin ChIP-seq, TF'nin DNA'ya bağlandığını gösterir; bağlanmak her
+  zaman düzenlemek demek değildir.
+
+### 1.5 Transformer, token, attention, ön eğitim
+- **Transformer**, dil modellerinin (ör. GPT) temelindeki sinir ağı mimarisidir. Girdiyi **token** dizisi olarak alır.
+  Tek hücre modellerinde **her gen bir token'dır**.
+- **Attention (dikkat)**: her token diğer token'lara bir ağırlık verir, yani "kime ne kadar bakıyorum". Bir katmanda
+  birden çok **head (kafa)** vardır, model birden çok **katmandan** oluşur.
+  - Query (soran) ve key (sorulan) kavramları önemlidir. Biz **hedef genin query'sinin TF'nin key'ine** verdiği dikkati
+    kullandık. Mantığı şu: "hedef gen kendisini açıklayan genlere bakar".
+- **Ön eğitim (pretraining)**: model, etiket olmadan büyük veriyle eğitilir. Genelde bir kısım girdi gizlenir ve model
+  onu tahmin etmeye çalışır (maskelenmiş tahmin).
+  - scGPT gizlenen genlerin **ifade değerini** tahmin eder.
+  - Geneformer gizlenen **genin kimliğini** tahmin eder (BERT gibi).
+- **Gömü (embedding)**: modelin her gen için öğrendiği sayı vektörüdür. Benzer işlevli genlerin vektörleri birbirine
+  yakın olmalıdır.
+
+### 1.6 Temel model (foundation model)
+Çok büyük veriyle bir kez eğitilir, sonra birçok göreve uyarlanır.
+- **scGPT** (Cui ve ark., 2024): yaklaşık 33 milyon insan hücresi, 12 katman, 512 boyut. Gen kimliği ile ifade değerini
+  (51 kutuya bölünmüş, *binned*) birlikte alır.
+- **Geneformer** (Theodoris ve ark., 2023): yaklaşık 30 milyon insan hücresi. Biz V1-10M sürümünü kullandık: 6 katman,
+  256 boyut, en fazla 2048 token. Hücreyi genlerin **sıralamasıyla** temsil eder (*rank-value encoding*): en yüksek
+  ifade edilen gen başta gelir, değerin kendisi kullanılmaz.
+
+### 1.7 In-silico perturbasyon
+Laboratuvarda bir TF susturulur ve hangi genlerin değiştiğine bakılır. Biz bunu modelin içinde yaptık:
+- **scGPT**: TF'nin değeri 0'a çekilir. Gizlenmiş hedef genlerin tahmini değeri ne kadar değişiyor? Büyük değişim,
+  TF→gen kenarı için kanıttır.
+- **Geneformer**: TF'nin token'ı hücreden **silinir**. Diğer genlerin gömüsü ne kadar kayıyor (1 − kosinüs benzerliği)?
+
+### 1.8 Grafik sinir ağı (GNN)
+Düğümler ve kenarlardan oluşan bir grafik üzerinde çalışan sinir ağıdır. Her düğüm komşularından bilgi toplar
+(GCN katmanı). Biz bunu **bağlantı tahmini** (*link prediction*) için kullandık: TF→gen çifti gerçek bir kenar mı?
+
+### 1.9 Değerlendirme metrikleri
+Her yöntem, olası tüm TF→gen çiftlerine bir **skor** verir. Skorlar sıralanır ve referans ağla karşılaştırılır.
+
+| Metrik | Anlamı | Şans düzeyi |
+|---|---|---|
+| **AUROC** | Rastgele seçilmiş bir gerçek kenarın, rastgele seçilmiş bir sahte çiftten daha yüksek skor alma olasılığı | 0,5 |
+| **AUPR** | Precision–recall eğrisinin altındaki alan; seyrek ağlarda daha bilgilendiricidir | ağ yoğunluğu |
+| **AUPR oranı** | AUPR / yoğunluk. "Şanstan kaç kat iyi" | 1 |
+| **EPR** (early precision ratio) | En üstteki k tahminin (k = gerçek kenar sayısı) isabet oranı / yoğunluk. "Listenin tepesi ne kadar iyi" | 1 |
+| **TF içi AUROC** (*within-TF*) | Her TF için kendi hedeflerini ayırma AUROC'u, sonra ortalama. TF düzeyindeki yanlılığı siler | 0,5 |
+
+Küçük örnek: 100 çiftin 10'u gerçek olsun (yoğunluk 0,1). Bir yöntemin ilk 10 tahmininin 3'ü gerçekse precision 0,3 ve
+EPR = 0,3 / 0,1 = 3 olur, yani şanstan 3 kat iyi.
+
+### 1.10 İstatistik
+- **Bootstrap güven aralığı (GA)**: koşular yeniden örneklenip ortalama tekrar hesaplanır, %95 aralık bulunur.
+- **Wilcoxon işaretli sıra testi**: iki yöntemi **aynı koşular üzerinde eşleştirerek** karşılaştırır (parametrik değil).
+- **Holm düzeltmesi**: çok sayıda test yapıldığında yanlış pozitif riskini kontrol eder.
+- **Friedman testi**: birden çok yöntemin sıralamaları arasında fark var mı?
+- **Nemenyi kritik farkı (CD)**: ortalama sıraları CD'den daha yakın olan yöntemler anlamlı olarak farklı değildir.
+
+---
+
+## 2. Seviye 2 – Araştırma sorusu ve deney tasarımı
+
+**Soru:** scGPT ve Geneformer gen düzenlemesini öğreniyor mu? Öğreniyorlarsa bu bilgi attention veya perturbasyon yoluyla
+okunabiliyor mu, ve klasik yöntemlerden iyi mi?
+
+### 2.1 Projenin iki kısmı
+
+| | **Kısım A – Gerçek modeller, gerçek veri** | **Kısım B – Mini modeller, simüle veri** |
+|---|---|---|
+| Modeller | Yayımlanmış scGPT whole-human ve Geneformer V1-10M ağırlıkları | Aynı mimari ve eğitim amacıyla bizim eğittiğimiz küçük modeller ("scGPT-mini", "Geneformer-mini": 64 boyut, 2 katman) |
+| Veri | 7 gerçek BEELINE scRNA-seq veri seti | BEELINE sentetik/küratörlü Boolean ağları (BoolODE benzeri simülasyon) + SERGIO |
+| Referans | ChIP-seq, STRING, lofgof (eksik ve gürültülü) | Tam ve kesin bilinen gerçek ağ |
+| Cevapladığı soru | "Yayımlanmış model düzenleme bilgisi içeriyor mu?" | "Bu eğitim amacı ve okuma yöntemleri, hangi koşullarda düzenlemeyi geri kazandırır?" |
+| Çıktı klasörü | `results_official/` | `results/` |
+| Hesaplama | Colab GPU (T4 / G4) | CPU, `python run_all.py` |
+
+### 2.2 Yöntem grupları
+1. **Attention**: hedef query → TF key dikkati. Hücreler, kafalar ve katmanlar üzerinden ortalanır. Bu seçim veriye
+   bakılmadan **önceden sabitlendi** (`q2k_mean`); diğer varyantlar yalnızca ablasyon olarak raporlanır.
+2. **Perturbasyon**: scGPT'de değer → 0; Geneformer'da token silme + konum düzeltmeli null.
+3. **Klasik**: Pearson, Spearman, karşılıklı bilgi (MI), GENIE3 (rastgele orman), GRNBoost2 (gradient boosting).
+4. **Hibrit GNN**: model gömüleri + klasik skorlar (denetimli).
+
+### 2.3 Kontroller (tasarımın kalbi)
+- **Eğitilmemiş kopya** (*random-init / untrained copy*): aynı mimari, rastgele ağırlıklar. Gerçek model bunu geçmiyorsa
+  sonuç mimariden veya okuma yönteminden geliyordur, öğrenmeden gelmiyordur.
+- **Null tahminciler**: yalnızca TF'nin ortalama ifadesi (`tf_expression`) ya da hedefin ortalama ifadesi
+  (`target_expression`). Çift bilgisi içermezler. Bunlar yüksek skor alıyorsa veri setinde bir yanlılık (confound) vardır.
+- **Rastgele taban çizgisi**: veri seti başına 50 rastgele skor matrisinin ortalaması.
+- **Ortak gen paneli**: tüm yöntemler aynı genler ve aynı çiftler üzerinde puanlanır. Böylece karşılaştırma adil olur.
+
+---
+
+## 3. Veri setleri
+
+### 3.1 Kısım A – BEELINE gerçek scRNA-seq verileri (Pratapa ve ark., 2020; Zenodo)
+
+| Veri seti | Hücre tipi | Tür | Hücre | Anlamlı TF | Gen (TF+500) | Ortak panel | Değerlendirilen TF (ChIP / NonSpec / STRING) |
+|---|---|---|---|---|---|---|---|
+| hESC | İnsan embriyonik kök hücre | insan | 758 | 410 | 910 | 846 | 34 / 276 / 339 |
+| hHep | İnsan olgun hepatosit | insan | 425 | 448 | 948 | 918 | 30 / 312 / 398 |
+| mDC | Fare dendritik hücre | fare | 383 | 321 | 821 | 723 | 20 / 240 / 256 |
+| mESC | Fare embriyonik kök hücre | fare | 421 | 620 | 1120 | 936 | 88 / 511 / 488 (lofgof 32) |
+| mHSC-E | Fare hematopoietik kök hücre, eritroid | fare | 1071 | 204 | 704 | 667 | 29 / 143 / 153 |
+| mHSC-GM | Fare HSC, granülosit-monosit | fare | 889 | 132 | 632 | 593 | 22 / 82 / 91 |
+| mHSC-L | Fare HSC, lenfoid | fare | 847 | 60 | 560 | 503 | 16 / 35 / 39 |
+
+**Referans ağlar** (BEELINE-Networks):
+- **Cell-type ChIP-seq**: o hücre tipinde ölçülmüş TF bağlanma verisi. Yoğundur: değerlendirilen çiftlerin hESC'de
+  %16'sı, mDC'de %8,5'i, hHep'te %38'i, mESC'de %35'i, mHSC'de %52–58'i gerçek kenar.
+- **Non-specific ChIP-seq**: hücre tipinden bağımsız, veritabanlarından toplanmış TF–hedef ilişkileri (yoğunluk ~%2).
+- **STRING**: protein–protein fonksiyonel ilişki ağı (yoğunluk ~%2).
+- **lofgof**: yalnızca mESC'de; TF susturma/aşırı ifade (loss/gain of function) deneyleri.
+
+Toplam **22 koşu** var: 7 veri seti × 3 ağ, artı mESC-lofgof.
+
+**Gen seçimi** BEELINE'ın kendi kuralıyla yapıldı (`generateExpInputs.py`): Bonferroni düzeltmeli p < 0,01 ile anlamlı
+değişken TF'ler ve en değişken 500 gen. **Değerlendirme evreni** de BEELINE'daki gibidir: yalnızca referans ağda en az bir
+kenarı olan TF'ler aday düzenleyici sayılır ve kendine kenar (self-loop) yoktur.
+
+**Fare verisi:** iki model de insan verisiyle eğitildi. Fare gen sembolleri MGI 1:1 ortolog tablosuyla insan sembollerine
+çevrildi (`HOM_MouseHumanSequence.rpt`).
+
+### 3.2 Kısım B – Simüle veri (`data/benchmark/`)
+- **6 sentetik ağ** (LI doğrusal, LL uzun doğrusal, CY döngü, BF bifurkasyon, BFC bifurkasyon-yakınsama, TF üç-uçlu)
+  ve **4 küratörlü Boolean model** (GSD gonad, HSC hematopoez, mCAD korteks, VSC omurilik). Bunlar BoolODE protokolünün
+  yeniden yazımıyla simüle edildi: Boolean kural → Hill fonksiyonlu ODE/SDE → her yörüngeden bir zaman noktası = bir hücre.
+- **SERGIO DS1** (100 gen) ve isteğe bağlı **DS2** (400 gen). Teknik gürültü eklendi: kütüphane boyutu, aykırı değer,
+  dropout, UMI örnekleme.
+- Ana kıyaslama: 10 ağ × 3 replika × 1000 hücre + SERGIO DS1 × 3 = **33 veri seti**. Ayrıca hücre sayısı ve dropout
+  taramaları yapıldı.
+
+---
+
+## 4. Kullanılan araçlar ve modeller
+
+| Araç | Ne için |
+|---|---|
+| Python 3.10+, NumPy, pandas, SciPy | Veri işleme, istatistik |
+| PyTorch | scGPT mimarisi, perturbasyon, GNN |
+| HuggingFace `transformers` | Geneformer (BertForMaskedLM) |
+| scikit-learn | GENIE3 (RandomForest), GRNBoost2 (GradientBoosting), MI |
+| matplotlib | Şekiller |
+| pytest | 39 birim/entegrasyon testi |
+| Google Colab (GPU: T4, G4) | Gerçek modellerin çalıştırılması (`notebooks/colab_real_models.ipynb`) |
+| Google Drive | Colab oturumları arasında ara sonuçların saklanması (önbellek) |
+| scGPT whole-human ağırlıkları | Google Drive (scGPT yazarları) |
+| Geneformer V1-10M + 30M sözlükleri | HuggingFace `ctheodoris/Geneformer` |
+| BEELINE verisi ve ağları | Zenodo (md5 kontrollü indirme) |
+| MGI ortolog tablosu | informatics.jax.org |
+
+Not: GENIE3 ve GRNBoost2'nin orijinal `arboreto` paketi güncel dask/pandas ile çalışmadığı için scikit-learn üzerinde
+yeniden yazıldı. GRNBoost2'de OOB tabanlı erken durdurma da var.
+
+---
+
+## 5. Seviye 3 – Veri işleme hattı adım adım
+
+### 5.1 Kısım A (gerçek veri), bir veri seti için
+`scripts/run_official_fm.py` sırasıyla şunları yapar:
+
+1. **İndirme** (`scripts/download_real_data.py`): BEELINE verisi, modeller, sözlükler ve ortolog tablosu `external/`
+   klasörüne iner.
+2. **Yükleme ve gen seçimi** (`grnfm/data/datasets.py::load_beeline_real`):
+   - `ExpressionData.csv` dosyası log(TPM/FPKM+1) değerleri içerir; log tabanı otomatik tespit edilir.
+   - BEELINE gen seçimi ve değerlendirme evreni uygulanır.
+   - Gen adı büyük/küçük harf uyuşmazlığı varsa otomatik düzeltilir. mESC'de ifade verisi "0610009B22Rik", TF listesi
+     "AATF" biçiminde yazıyordu.
+3. **Ortak gen paneli** (`grnfm/models/official.py::common_panel`): yalnızca **iki modelin de tanıdığı** genler kalır.
+   Klasik yöntemler de aynı panelde çalışır.
+4. **Ağların birleşimi** (`_union_dataset`): bir veri setinin tüm ağları aynı hücre ve genleri paylaşır. Bu yüzden
+   modeller **bir kez** çalıştırılır, sonuç her ağ için ayrı puanlanır.
+5. **scGPT okumaları** (`run_official_scgpt`):
+   - Girdi: `<cls>` + panel genlerinin token'ları; değerler hücre başına 51 kutuya bölünür (`bin_values`).
+   - Attention: 500 hücre, tüm değerler görünür, hedef→TF dikkati, katman ve kafa ortalaması.
+   - Perturbasyon: 200 hücre × 8 rastgele maske (%40 gizli). TF değeri 0'a çekilir ve gizli genlerin tahmini ne kadar
+     değişiyor diye bakılır.
+   - Gen gömüleri: son katmanın hücreler üzerinden ortalaması. Bunlar hibrit GNN'nin girdisidir.
+6. **Geneformer okumaları** (`run_official_geneformer`):
+   - Her hücre **tüm transkriptomu** üzerinden sıralanır (rank-value, en fazla 2048 token). Okuma panel genleri üzerinden
+     yapılır.
+   - Attention gen kimliğine göre toplanır (konuma göre değil).
+   - Silme perturbasyonu sondan bir önceki katmanda yapılır, **konum eşleşmeli null** ile: TF'nin yanındaki genin silinmesi
+     de ölçülür ve fark alınır.
+   - İki fare geni aynı insan Ensembl kimliğine düşerse panel geni önceliklidir.
+7. **Eğitilmemiş kontroller** (`--random-init-control`): 5. ve 6. adımlar rastgele ağırlıklı kopyalarla tekrarlanır.
+8. **Klasik yöntemler ve null tahminciler** (`grnfm/baselines/classical.py`): aynı panelde çalışır.
+9. **Değerlendirme** (`grnfm/evaluation/metrics.py::edge_metrics`): her ağ için AUROC, AUPR, AUPR oranı, EPR, TF içi
+   AUROC ve rastgele taban hesaplanır.
+10. **Çıktılar**:
+    - `results_official/<koşu>_metrics.csv` ve `_runinfo.json`;
+    - büyük skor matrisleri, gömüler ve panel: `scores/`, `datasets/`, `cache/` (Drive'da kalır, git'e girmez).
+11. **Analiz** (`scripts/analyze_official.py`):
+    - `REPORT_official.txt`: tablolar, Wilcoxon, Friedman/Nemenyi, ağ ve tür kırılımı, ilk-20 isabet, bilinen TF'ler;
+    - `figures/real_*.png` ve `interactive_network_real.html`.
+12. **Hibrit GNN** (`scripts/run_official_gnn.py`, isteğe bağlı, GPU):
+    - Her ağ tipinde bir veri seti dışarıda bırakılır. Model diğerleriyle eğitilir (biri erken durdurma için) ve dışarıda
+      bırakılan veri seti puanlanır.
+
+Sağlamlık: her pahalı adım bitince önbelleğe yazılır (`StageCache`, parmak izi kontrollü). Colab bağlantısı koparsa koşu
+kaldığı yerden devam eder.
+
+### 5.2 Kısım B (simülasyon)
+`python run_all.py` şu aşamaları çalıştırır:
+
+| Aşama | Ne yapar |
+|---|---|
+| `data` | Simülasyon ve SERGIO gürültüsü |
+| `pretrain` | Mini modeller, "replika dışarıda bırak" ön eğitimi |
+| `main` | Tüm yöntemler × 33 veri seti; rejimler: random / scratch / pretrained / pretrained+ft |
+| `controls` | Veri eşleşmeli klasik kontroller |
+| `randinit` | 5 farklı rastgele başlangıç |
+| `sweep` | Hücre sayısı ve dropout taramaları |
+| `hybrid` | Aile dışarıda bırakmalı GNN |
+| `rescore` | Kayıtlı skorlardan metrikleri yeniden hesaplar |
+| `analysis` | `results/RESULTS.txt`, şekiller, interaktif ağ |
+
+---
+
+## 6. Sonuçlar
+
+### 6.1 Kısım A – Gerçek modeller, gerçek veri (22 koşu, ortalama [%95 GA])
+
+| Yöntem | AUROC | AUPR oranı | EPR | TF içi AUROC |
+|---|---|---|---|---|
+| **scGPT attention (gerçek ağırlık)** | **0,599** [0,564–0,636] | 1,97 | 2,62 | **0,605** |
+| GENIE3 | 0,577 [0,546–0,610] | **2,04** | **2,83** | 0,561 |
+| scGPT perturbasyon (gerçek) | 0,565 | 1,45 | 1,93 | 0,542 |
+| Karşılıklı bilgi / Pearson / Spearman | 0,558 / 0,556 / 0,556 | ~2,0 | ~2,7 | ~0,53 |
+| Yalnız TF ifadesi (null) | 0,558 | 1,22 | 1,04 | 0,500 |
+| Geneformer attention (gerçek) | 0,542 | 1,14 | 0,94 | 0,522 |
+| GRNBoost2 | 0,536 | 1,54 | 2,47 | 0,521 |
+| Geneformer perturbasyon (gerçek) | 0,511 | 1,06 | 1,25 | 0,502 |
+| scGPT attention (eğitilmemiş kopya) | 0,495 | 1,00 | 0,85 | 0,501 |
+| Geneformer attention (eğitilmemiş kopya) | 0,523 | 1,11 | 1,21 | 0,510 |
+| Rastgele | 0,500 | 1,00 | 1,00 | 0,500 |
+
+**Sıralama testi:** Friedman p = 1,5×10⁻⁸ (10 yöntem, 22 koşu), Nemenyi CD = 2,89. Ortalama sıralar:
+
+| Yöntem | Ortalama sıra |
+|---|---|
+| scGPT attention | 2,73 |
+| GENIE3 | 3,50 |
+| Geneformer attention | 5,27 |
+| MI | 5,32 |
+| Pearson | 5,36 |
+| scGPT perturbasyon | 5,41 |
+| Spearman | 5,64 |
+| GRNBoost2 | 6,32 |
+| Geneformer perturbasyon | 7,32 |
+| Rastgele | 8,14 |
+
+**İlk 20 tahminin isabeti:** scGPT attention 0,41, GENIE3 0,38.
+
+**Eşleştirilmiş testler (Wilcoxon, AUROC):**
+
+| Karşılaştırma | Fark | Galibiyet | p | Yorum |
+|---|---|---|---|---|
+| scGPT attention – eğitilmemiş kopyası | +0,104 | 19/22 | < 0,001 | **Ön eğitimde öğrenilmiş** |
+| scGPT attention – GENIE3 | +0,022 | 15/22 | 0,010 | Biraz daha iyi |
+| scGPT attention – GENIE3 (TF içi AUROC) | +0,044 | 19/22 | < 0,001 | Bir TF'nin gerçek hedeflerini ayırmada açıkça daha iyi |
+| scGPT attention – GENIE3 (EPR) | 2,62 / 2,83 | 10/22 | 0,80 | Listenin tepesinde fark yok |
+| scGPT perturbasyon – eğitilmemiş kopyası | +0,058 | 19/22 | < 0,001 | Öğrenilmiş |
+| scGPT perturbasyon – GENIE3 | −0,012 | 6/22 | 0,025 | GENIE3 biraz daha iyi |
+| Geneformer attention – eğitilmemiş kopyası | +0,019 | 9/22 | 0,73 | **Öğrenme kanıtı yok** |
+| Geneformer perturbasyon – eğitilmemiş kopyası | +0,021 | 11/22 | 0,15 | Yok (EPR'de küçük sinyal, p = 0,008) |
+
+**Referans ağa göre (ortalama AUROC):**
+
+| Ağ | scGPT attention | GENIE3 | Not |
+|---|---|---|---|
+| Cell-type ChIP-seq | 0,542 | 0,515 | Herkes şansa yakın |
+| Non-specific ChIP-seq | 0,567 | 0,568 | Eşit |
+| **STRING** | **0,696** | 0,656 | scGPT attention 7 veri setinin **7'sinde** GENIE3'ü geçiyor |
+| lofgof (mESC) | 0,548 | 0,519 | En iyi: scGPT perturbasyon 0,601 |
+
+**Türe göre:** fare koşuları her yöntemde insan koşularından yüksek (scGPT attention: fare 0,618, insan 0,549).
+
+**Bilinen TF'ler** (ChIP-seq, ilk 10 tahmindeki gerçek hedef sayısı):
+- HNF4A (hHep): scGPT attention 8/10, GENIE3 5/10.
+- FOXA1 (hHep): Geneformer perturbasyon 10/10.
+- NANOG (hESC): Geneformer perturbasyon 8/10.
+
+**Kısa yorum**
+1. Yayımlanmış scGPT, TF→hedef ilişkileri hakkında eğitilmemiş kopyasında olmayan bir bilgi taşıyor. Attention çıktısı
+   GENIE3 kadar iyi veya biraz daha iyi; özellikle bir TF'nin hedeflerini sıralamada daha iyi.
+2. Sinyal en çok STRING ile örtüşüyor. Model hücre tipine özgü bağlanmadan çok **birlikte işlev / birlikte ifade**
+   bilgisini öğrenmiş görünüyor.
+3. Geneformer V1-10M'de hiçbir okuma eğitilmemiş kopyasını AUROC'ta geçmiyor.
+4. mHSC ChIP-seq'te "yalnız TF ifadesi" null tahmincisi 0,742'ye kadar çıkıyor (mHSC-GM): çok ifade edilen TF'lerin
+   referansta çok hedefi var. Bu yüzden TF içi AUROC da raporlanıyor.
+
+### 6.2 Kısım B – Mini modeller, simüle veri (33 veri seti, ortalama AUROC)
+
+| Yöntem | AUROC | AUPR oranı |
+|---|---|---|
+| scGPT-mini perturbasyon (ön eğitimli) | 0,728 | 2,43 |
+| GENIE3 | 0,702 | 2,37 |
+| scGPT-mini attention | 0,684 | 2,27 |
+| Spearman | 0,662 | 1,99 |
+| MI | 0,653 | 2,11 |
+| Pearson | 0,642 | 2,20 |
+| GRNBoost2 | 0,613 | 1,92 |
+| Geneformer-mini attention / perturbasyon | 0,535 / 0,524 | 1,27 / 1,25 |
+| Rastgele | 0,502 | 1,21 |
+
+- **Eğitilmemiş kontrol:** scGPT okumaları 0,50–0,52. Eğitilmemiş Geneformer silme okuması şansın **altında** (0,44),
+  çünkü silme konum kaymasına yol açıyor. Gerçek veride konum eşleşmeli null bu yüzden eklendi.
+- **Ön eğitim** perturbasyonu iyileştiriyor (+0,029), attention'ı anlamlı iyileştirmiyor.
+- **Veri eşleşmeli kontrol:** "ön eğitimli" avantajının çoğu veri miktarından geliyor.
+- **Hibrit GNN:**
+  - yalnız klasik öncüller 0,688;
+  - hibrit 0,660;
+  - rastgele gömülü hibrit 0,643.
+  
+  Mini model gömüleri aktarılabilir bilgi katmıyor.
+
+### 6.3 Hibrit GNN – gerçek veri
+Kod hazır ve testli (`scripts/run_official_gnn.py`). Çalıştırmak için skor matrisleri (Drive'da) ve GPU gerekiyor: Colab
+bölüm **7b**. Sonuçlar `results_official/hybrid/` klasörüne ve raporun 7. bölümüne yazılır. Bkz. Bölüm 11.3.
+
+---
+
+## 7. Seviye 4 – Uzman notları
+
+1. **Attention yönü.** Skor S[TF, hedef] = A[query = hedef, key = TF]. Ters yön (`k2q`) ve simetrik toplam (`sym`) yalnızca
+   ablasyondur. Katman ve kafa ortalaması önceden sabitlendi. "En iyi tek kafa" (oracle) yalnızca üst sınır olarak
+   kullanıldı, çünkü veriye bakarak seçilen kafa iyimser bir sonuç verir.
+2. **scGPT perturbasyonu neden gizli genlerde okunuyor?** scGPT yalnızca maskelenmiş genlerin değerini tahmin eder. Görünen
+   genlerin çıktısı girdiyi kopyalar. Bu yüzden etki, değeri gizlenmiş hedeflerde ölçülür (8 maske × %40).
+3. **Geneformer silme artefaktı.** BERT mutlak konum gömüsü kullanır. Bir token silinince altındaki tüm genler bir konum
+   kayar; bu da düzenlemeyle ilgisiz bir sinyal üretir (eğitilmemiş modelde AUROC 0,44). Konum eşleşmeli null bu kaymayı
+   iptal eder (`grnfm/grn/perturbation.py` 1–24, testi `test_position_matched_null_cancels_a_purely_positional_model`).
+4. **Rank-value encoding** mutlak ifade düzeyini atar. Panel genlerinin bir kısmı bazı hücrelerde ilk 2048'e girmez; bu
+   hücrelerde o gen için sinyal yoktur. Geneformer'ın zayıflığının olası nedenleri:
+   - (a) bu seyreklik;
+   - (b) attention'ın konuma baskın olması;
+   - (c) V1-10M'in küçük bir model olması.
+
+   Hepsi hipotezdir, ayrı ayrı test edilmedi.
+5. **ChIP-seq yoğunluğu.** mHSC'de çiftlerin yarısından fazlası "gerçek" olduğunda AUROC doğal olarak 0,5'e yaklaşır.
+   ChIP-seq bağlanma gösterir, düzenleme değil.
+6. **Düğüm düzeyi yanlılık.** Çok hedefli TF'ler çok ifade ediliyorsa, çift bilgisi olmayan bir tahminci bile yüksek AUROC
+   alır. TF içi AUROC bu etkiyi siler. scGPT attention'ın avantajı TF içi AUROC'ta büyüyor; bu, sonucun bu yanlılıktan
+   gelmediğini gösterir.
+7. **Ortak panel ve adalet.** Bir model bazı genleri tanımıyorsa ve her yöntem kendi panelinde puanlanırsa sonuçlar
+   karşılaştırılamaz. Bu yüzden `--no-common-panel` önerilmez.
+8. **Koşu sırasında düzeltilen hatalar** (sonuçları etkileyen, belgelenmiş):
+   - mESC'de 0 TF yüklendi (büyük/küçük harf uyuşmazlığı). `_case_map` ve `OrthologMap` eklendi.
+   - Geneformer'da iki fare geni aynı Ensembl kimliğine düştü. Panel geni önceliği eklendi.
+   - mDC'de ortolog eşleme büyük harfli adlarda çalışmıyordu. Panel 702 → 723 gene çıktı ve mDC yeniden koşuldu.
+9. **Önbellek parmak izi.** Önbellek anahtarına gen listesi, TF'ler, ayarlar ve sürüm girer. `batch_size` sonucu
+   değiştirmediği için anahtara girmez (testli). `pert_batch_size` scGPT maskelerini değiştirdiği için 64'te sabit tutulur.
+10. **Hız.** Kod fp32 çalışır (TF32/autocast yok). G4 yaklaşık 10 kat T4 hızındadır. Hibrit GNN CPU'da yaklaşık 14 saat,
+    GPU'da dakikalar sürer.
+
+---
+
+## 8. Sınırlamalar ve gelecek çalışmalar
+
+**Sınırlamalar**
+- Referans ağlar eksik ve türleri farklı. ChIP-seq bağlanmayı ölçer.
+- Yalnızca iki modelin ortak tanıdığı 503–936 gen değerlendirildi.
+- Fare verisi insan modellerine ortologlarla verildi.
+- Model başına tek checkpoint kullanıldı ve ince ayar yapılmadı. Perturbasyon 200 hücreyle yapıldı.
+- Simülasyon kısmında modeller küçük ve ağlar 5–19 genlik. Sonuçlar gerçek modellere genellenemez.
+
+**Gelecek çalışmalar**
+- Hibrit GNN'yi gerçek veride çalıştırmak (Colab 7b).
+- TF + 1000 gen ayarı (`N_TOP = 1000`).
+- Katman bazında attention analizi.
+- Hücre tipine ince ayar (fine-tuning).
+- Geneformer V2 (4096 token) ve daha büyük scGPT checkpoint'leri.
+- Perturb-seq gibi nedensel referanslarla doğrulama.
+
+---
+
+## 9. Ekip görev dağılımı: dosyalar ve satırlar
+
+Satır numaraları bu commit'teki dosyalara göredir. "Ne yapmalı" sütunu, o kişinin o satırları **okuyup anlaması, sunumda
+anlatabilmesi ve gerekirse geliştirmesi** gereken şeyi söyler. Her kişi kendi testlerini çalıştırabilmelidir
+(`python -m pytest -q tests/<dosya>`).
+
+### 9.1 Osman – Veri, klasik yöntemler, değerlendirme (AUROC, AUPR, early precision)
+
+| Dosya | Satırlar | İçerik | Ne yapmalı |
+|---|---|---|---|
+| `grnfm/data/datasets.py` | 26–117 | `GRNDataset`: ifade matrisi, TF listesi, referans ağ | Veri yapısını anlatabilmeli |
+| | 65–73 | `truth_matrix`: referans ağın TF × gen 0/1 matrisi | Etiketlerin nereden geldiğini göstermeli |
+| | 75–89 | `candidate_mask`: hangi çiftler değerlendiriliyor (self-loop yok, BEELINE evreni) | "Değerlendirme evreni" sorusunun cevabı burada |
+| | 121–163 | `save_dataset`, `load_dataset`, `load_beeline_dir` | BEELINE dosya biçimi (ExpressionData.csv, refNetwork.csv) |
+| | 175–206 | `_find_file`, `detect_expression_scale` (log tabanı tespiti) | Girdi ölçeğinin otomatik bulunmasını açıklamalı |
+| | 209–226 | `_case_map`: gen adlarında büyük/küçük harf düzeltmesi (mESC hatası) | Hatanın hikâyesini anlatabilmeli |
+| | 229–345 | `load_beeline_real`: Bonferroni p < 0,01 TF + 500 değişken gen, ağ dosyası, değerlendirme evreni | **En önemli veri fonksiyonu**; Bölüm 3.1'i sunar |
+| | 349–416 | `build_boolode`, `add_technical_noise`, `build_sergio` | Simülasyon kısmının veri üretimi |
+| `grnfm/data/boolode_sim.py` | 82–135, 152–226 | Boolean model, Hill regülasyonu, SDE simülasyonu, hücre örnekleme, dropout | Kısım B verisinin nasıl üretildiği |
+| `grnfm/data/preprocess.py` | 12–41 | `normalize_expression`, `to_linear` (log geri dönüşümü) | Normalizasyon adımı |
+| `grnfm/data/orthologs.py` | 19–52 | `OrthologMap`, `load_ortholog_map` (fare → insan) | Fare verisinin modellere nasıl verildiği |
+| `grnfm/baselines/classical.py` | 21–51 | Pearson, Spearman, karşılıklı bilgi (Miller-Madow) | Korelasyon yöntemleri |
+| | 60–76 | GENIE3 (hedef başına rastgele orman, TF önemi) | En güçlü klasik yöntem, iyi anlaşılmalı |
+| | 79–108 | GRNBoost2 (gradient boosting + OOB erken durdurma) | |
+| | 120–142 | `run_baselines`, `trivial_predictors` (null tahminciler) | Confound kontrolü |
+| `grnfm/evaluation/metrics.py` | 22–49 | `edge_metrics`: AUROC, AUPR, AUPR oranı, EPR, precision@k | **Metriklerin tanımı**; Bölüm 1.9'u sunar |
+| | 52–61 | `_within_auroc` (TF içi AUROC) | Neden gerekli olduğunu anlatmalı |
+| | 74–96 | `rank_normalise`, `top_edges`, `random_baseline_metrics` | |
+| `scripts/download_real_data.py` | 39–144 | Zenodo/HuggingFace/Drive indirmeleri, md5 kontrolü, güvenli zip açma | Verinin kaynağı |
+| `scripts/run_official_fm.py` | 183–207 | Gerçek veri setlerinin yüklenmesi (`load_beeline_real` çağrısı) | |
+| | 276–324 | Ağ başına değerlendirme: klasik yöntemler (295), null'lar (302), metrikler (312–320) | Sonuç tablosunun nasıl oluştuğu |
+| `grnfm/pipeline.py` | 48–89 | `stage_data` (simüle veri setleri) | |
+| | 232–280 | `eval_dataset` (klasik yöntemler 249) | |
+| | 384–422, 470–508 | Veri eşleşmeli klasik kontroller, `stage_rescore` | |
+| Testler | tümü | `tests/test_real_data.py`, `test_baselines.py`, `test_data_and_metrics.py` | Çalıştırıp sonuçları göstermeli |
+
+**Osman'ın yapılacakları**
+- Veri setleri tablosunu (3.1) ve metrikleri (1.9) sunmak.
+- Klasik yöntemlerin sonuçlarını yorumlamak: GENIE3'ün EPR'de en iyi olması, ChIP-seq yoğunluğunun etkisi.
+
+### 9.2 Emir – scGPT/Geneformer kurulumu ve girdi biçimleri, attention GRN'leri, in-silico perturbasyon
+
+| Dosya | Satırlar | İçerik | Ne yapmalı |
+|---|---|---|---|
+| `grnfm/models/scgpt_model.py` | 33–56 | `GeneEncoder`, `ContinuousValueEncoder` (gen token'ı + ifade değeri) | scGPT girdi biçimini anlatmalı |
+| | 59–118 | `SelfAttention`, `EncoderLayer` (post-norm transformer) | Attention'ın nerede hesaplandığını göstermeli |
+| | 137–170 | `ScGPT` modeli | |
+| | 179–214 | `load_official_scgpt`: resmî checkpoint'in yüklenmesi, anahtar kontrolü | "0 eksik parametre" kontrolü (log'larda) |
+| `grnfm/models/geneformer_model.py` | 33–52 | `load_official_geneformer`, `random_init_like` (eğitilmemiş kopya) | Kontrolün nasıl üretildiği |
+| | 55–155 | `GeneformerTokenizer`: sözlükler, Ensembl eşleme (86–97), tüm transkriptom üzerinden rank-value + panel konumları (104–155) | **Geneformer girdi biçimi**; Ensembl çakışma düzeltmesi |
+| | 158–164 | `pad_sequences` | |
+| `grnfm/data/preprocess.py` | 45–68 | `bin_values` (scGPT'nin 51 kutusu) | |
+| | 72–101 | `gene_medians`, `rank_value_encode` (Geneformer) | |
+| `grnfm/models/official.py` | 39–72 | `_lookup`, `_linear_expression`, `scgpt_known`, `geneformer_known` | Hangi genin hangi modelde tanındığı |
+| | 75–90 | `common_panel` (ortak gen paneli) | Adil karşılaştırmanın temeli |
+| | 104–134 | `run_official_scgpt`: attention + perturbasyon + gömü | **Ana scGPT akışı** |
+| | 137–170 | `run_official_geneformer` | **Ana Geneformer akışı** |
+| `grnfm/grn/attention.py` | 1–24 | Yöntem açıklaması, `PRIMARY_ATTENTION = "q2k_mean"` | Okuma yönünün neden seçildiği |
+| | 28–121 | `extract_scgpt_attention`, `extract_geneformer_attention` | |
+| | 124–148 | `attention_scores` (q2k/k2q/sym × mean/last/first/max), `oracle_head_score` | Ablasyonlar |
+| `grnfm/grn/perturbation.py` | 1–24 | Perturbasyon ve konum eşleşmeli null açıklaması | Uzman notu 3'ü sunar |
+| | 43–88 | `scgpt_perturbation` (değer → 0, gizli genlerde etki) | |
+| | 91–174 | `_delete_and_shift`, `geneformer_perturbation` (token silme, kosinüs kayması) | |
+| `grnfm/grn/embeddings.py` | 13–52 | scGPT ve Geneformer gen gömüleri (GNN'ye girdi) | Bilge ile arayüz |
+| `grnfm/grn/device.py` | 12–34 | CPU/CUDA cihaz ve veri tipi seçimi | |
+| `grnfm/models/pretrain.py` | 26–83, 186–243, 276–308 | Sözlük, kodlama, mini model ön eğitimi (maskelenmiş değer / maskelenmiş gen) | Kısım B modelleri |
+| `scripts/run_official_fm.py` | 53–64 | Geneformer sözlük dosyaları | |
+| | 70–133 | `_union_dataset`, `StageCache` (önbellek, kaldığı yerden devam) | |
+| | 136–182 | Komut satırı ayarları (hücre sayıları, katman, null, batch) | |
+| | 209–275 | Ortak panel + model okumaları (gerçek ve eğitilmemiş) | |
+| `grnfm/pipeline.py` | 102–180, 184–229, 426–466 | Mini model kurulumu/ön eğitimi, FM skorları, rastgele kontroller | |
+| `notebooks/colab_real_models.ipynb` | bölüm 1–6 | Colab kurulumu, indirme, veri seti başına koşu | Colab'da çalıştırmayı gösterebilmeli |
+| Testler | | `tests/test_models.py`, `tests/test_official_adapters.py` (28–215, 323–375) | |
+
+**Emir'in yapılacakları**
+- İki modelin girdi biçimini karşılaştırmalı anlatmak: değer kutuları ve sıralama.
+- Attention ve perturbasyon okumalarını, eğitilmemiş kopya kontrolünü sunmak.
+- Geneformer'ın neden başarısız olduğuna dair hipotezleri (uzman notu 4) savunmak.
+
+### 9.3 Bilge – Hibrit GNN, istatistiksel karşılaştırma, interaktif görselleştirme ve biyolojik yorum
+
+| Dosya | Satırlar | İçerik | Ne yapmalı |
+|---|---|---|---|
+| `grnfm/hybrid/gnn.py` | 32–49 | `build_prior_graph`: klasik skorların ortak sıralamasından kNN grafiği | GNN'nin grafiği nereden aldığı |
+| | 52–92 | `LinkGNN`: 2 GCN katmanı + kenar MLP'si + sıfırla başlatılan düğüm yolu | **Model mimarisi** |
+| | 95–118 | `VARIANTS` (prior_only, fm_only, gnn_graph_only, hybrid), `make_graph`, kayıp | Ablasyonlar |
+| | 121–169 | `graph_to` (GPU), `train_link_model` (erken durdurma), `predict_matrix`, `leave_family_out` | |
+| `scripts/run_official_gnn.py` | 42–74 | Öncüller, ağlar, `load_run`, `build_graph` (gerçek gömüler + istatistikler) | Gerçek veride GNN girdileri |
+| | 77–128 | Veri seti dışarıda bırakmalı eğitim, 5 varyant, metrik yazımı | **Colab 7b'yi çalıştırıp sonucu yorumlamak** |
+| `grnfm/pipeline.py` | 308–370 | Simüle veride GNN (`_build_graph`, `_hybrid_task`, `stage_hybrid`) | |
+| `grnfm/analysis/stats.py` | 21–51 | `score_matrix`, `average_ranks`, `friedman`, `nemenyi_cd` | Bölüm 1.10'u sunar |
+| | 54–102 | `pairwise_wilcoxon` (Holm), `vs_random` | |
+| | 105–127 | `bootstrap_ci`, `summary_table`, `best_of_group` | |
+| `grnfm/analysis/interpret.py` | 25–137 | Hata taksonomisi (gerçek / ters / dolaylı...), motif geri çağırma, hub uyumu, karşılıklı baskılama | Biyolojik yorum (simülasyon) |
+| `grnfm/analysis/interactive.py` | 16–101 | İnteraktif ağ gezgininin HTML/JS'si | Canlı demo |
+| | 104–134 | `build_explorer` | |
+| `grnfm/analysis/figures.py` | 46–239 | Özet çubuklar, ısı haritası, CD diyagramı (99–142), taramalar, taksonomi | Şekilleri açıklamalı |
+| `grnfm/analysis/naming.py` | 5–63 | Yöntem adları ve renk grupları | |
+| `grnfm/analysis/report.py` | 28–305 | `RESULTS.txt` bölümleri (41, 91, 123, 189, 215, 233, 293) | Kısım B raporu |
+| `scripts/analyze_official.py` | 39–47 | Okumalar, kontroller, null'lar, GNN yöntemleri, bilinen TF'ler | |
+| | 58–151 | Metrik yükleme, eşleştirilmiş test, şekil, top-edges, bilinen TF satırları | |
+| | 154–321 | Rapor: bölüm 1 (176), 2 (187), 3 (211), 4 (219), şekiller (230), gezgin/TF'ler (248), hibrit GNN (297) | **Kısım A raporunun tamamı** |
+| Testler | | `tests/test_hybrid_stats_viz.py`, `tests/test_official_adapters.py` (218–320) | |
+
+**Bilge'nin yapılacakları**
+- Colab bölüm 7b ile gerçek veride hibrit GNN'yi çalıştırmak ve rapordaki "HYBRID GNN" bölümünü yorumlamak. Hibrit,
+  `prior_only` ve rastgele gömü varyantlarını geçiyor mu?
+- Friedman/Nemenyi ve Wilcoxon sonuçlarını sunmak.
+- `results_official/analysis/interactive_network_real.html` ile canlı demo yapmak.
+- Bilinen TF'leri (HNF4A, FOXA1, NANOG) ve STRING bulgusunu biyolojik olarak yorumlamak.
+
+### 9.4 Ortak dosyalar
+- `run_all.py` (17–72): simülasyon hattının aşamaları.
+- `configs/default.yaml` (hibrit ayarları 50–56) ve `configs/quick.yaml`.
+- `README.txt` ve bu rehber.
+
+---
+
+## 10. Klasör yapısı
+
+```
+proje/
+├── README.txt                    İngilizce teknik özet ve sonuçlar
+├── PROJE_REHBERI.md              Bu rehber
+├── requirements.txt              Python bağımlılıkları
+├── run_all.py                    Simülasyon hattı (Kısım B), tek komut
+├── configs/                      default.yaml (tam), quick.yaml (hızlı deneme)
+├── grnfm/                        Kaynak kod (data, baselines, models, grn, hybrid, evaluation, analysis, pipeline.py)
+├── scripts/                      Gerçek veri: indirme, model koşusu, GNN, analiz
+├── notebooks/colab_real_models.ipynb   Colab'da gerçek modeller
+├── tests/                        39 test
+├── data/benchmark/               Simüle veri setleri (BEELINE biçimi)
+├── results/                      Kısım B sonuçları (RESULTS.txt, figures/, interactive_network.html)
+└── results_official/             Kısım A sonuçları (metrikler, logs/, analysis/REPORT_official.txt, figures/)
+```
+
+Git'e girmeyenler (`.gitignore`):
+- `external/`: indirilen veri ve modeller.
+- `results_official/scores/`, `datasets/`, `cache/`: büyük dosyalar, Drive'da durur.
+
+---
+
+## 11. Nasıl çalıştırılır
+
+### 11.1 Yerel (Windows/Linux, CPU)
+```powershell
+python -m venv venv
+venv\Scripts\activate
+pip install -r requirements.txt
+python -m pytest -q tests
+python run_all.py --quick
+python run_all.py --stage analysis
+```
+- Testler yaklaşık 7 dakika sürer ve 39 test çalışır.
+- `--quick` birkaç dakikalık bir deneme koşusudur.
+- `--stage analysis` kayıtlı sonuçlardan raporu yeniden üretir.
+
+### 11.2 Gerçek modeller (Colab GPU)
+1. `notebooks/colab_real_models.ipynb` dosyasını Colab'a yükleyin. GPU çalışma zamanı seçin; G4 yaklaşık 10 kat T4 hızında.
+2. Sol taraftaki anahtar simgesinden `GH_TOKEN` adlı gizli anahtarı ekleyin. Token'ı hücreye veya sohbete asla
+   yapıştırmayın.
+3. İlk kez çalıştırıyorsanız bölümleri sırayla çalıştırın: 1 (kod, `main` dalı), 2 (Drive), 3 (indirme), 4 ve 4b
+   (kontroller), 5 (ayarlar), 6.1–6.7 (veri setleri), 7 (özet), 8 (analiz), 9 (zip indirme).
+4. Biten veri setleri `--skip-existing` ve önbellek sayesinde tekrar hesaplanmaz.
+
+### 11.3 Kalan tek adım: gerçek veride hibrit GNN
+Colab'da GPU çalışma zamanında şu bölümleri çalıştırın:
+1. Bölüm **1** (kod) ve bölüm **2** (Drive).
+2. Bölüm **7b** (GNN, yaklaşık 10–20 dakika).
+3. Bölüm **8** (analiz) ve bölüm **9** (zip indirme).
+
+İnen `results_official_small.zip` dosyasını proje klasörüne koyun. İçindeki `hybrid/` klasörü ve güncellenen
+`analysis/` klasörü projeye eklenir.
+
+---
+
+## 12. Sunum önerisi ve olası jüri soruları
+
+**Slayt akışı (yaklaşık 12–15 slayt)**
+
+| Slayt | Konu | Sunan |
+|---|---|---|
+| 1 | Başlık, soru | – |
+| 2 | GRN nedir, neden zor | Osman |
+| 3 | Temel modeller (scGPT ve Geneformer, girdi biçimleri) | Emir |
+| 4 | İki okuma yolu: attention ve perturbasyon (şekil) | Emir |
+| 5 | Tasarım: kontroller (eğitilmemiş kopya, null'lar, ortak panel) | Hepsi |
+| 6 | Veri setleri ve referans ağlar | Osman |
+| 7 | Metrikler | Osman |
+| 8 | Ana sonuç tablosu ve CD diyagramı (`real_cd_auroc.png`) | Bilge |
+| 9 | Gerçek ağırlık – eğitilmemiş kopya (`real_released_vs_untrained_auroc.png`) | Emir |
+| 10 | Ağ ve tür kırılımı, STRING bulgusu | Bilge |
+| 11 | Bilinen TF'ler ve canlı interaktif ağ demosu | Bilge |
+| 12 | Hibrit GNN | Bilge |
+| 13 | Simülasyon kısmı: kontrollü koşullarda ne oluyor | Emir / Osman |
+| 14 | Sınırlamalar, sonuç | Hepsi |
+
+**Olası sorular ve kısa cevaplar**
+
+- **"0,60 AUROC düşük değil mi?"**
+  Gerçek veride BEELINE çalışmasındaki yöntemlerin çoğu da şansa yakın (yaklaşık 0,5–0,6) skor alır. Önemli olan, eğitilmemiş kopyaya ve GENIE3'e göre
+  eşleştirilmiş farktır (p < 0,001 ve p = 0,01).
+- **"Attention gerçekten düzenleme mi, yoksa birlikte ifade mi?"**
+  STRING'de güçlü, ChIP-seq'te zayıf olması birlikte işlev / birlikte ifade bilgisine işaret ediyor. Nedensellik
+  iddia etmiyoruz.
+- **"Neden ortalama katman/kafa?"**
+  Seçim önceden sabitlendi. Veriye bakıp en iyi kafayı seçmek iyimser bir yanlılık üretir.
+- **"Geneformer neden kötü?"**
+  Uzman notu 4'teki üç hipotez. Ayrıca eğitilmemiş kopyası da benzer skor alıyor, yani mevcut sinyal mimariden geliyor.
+- **"Fare verisini insan modeline vermek doğru mu?"**
+  1:1 ortologlar kullanıldı. Fare koşuları daha düşük değil, daha yüksek çıktı.
+- **"Sonuçlar tekrar üretilebilir mi?"**
+  Evet:
+  - tohumlar sabit;
+  - Colab defteri, önbellek ve testler mevcut;
+  - `analyze_official.py` metrik dosyalarından raporu yeniden üretir.
+
+---
+
+## 13. Kaynaklar
+
+- Pratapa A. ve ark. *Benchmarking algorithms for gene regulatory network inference from single-cell transcriptomic data*. Nature Methods 17:147 (2020). (BEELINE, BoolODE)
+- Cui H. ve ark. *scGPT: toward building a foundation model for single-cell multi-omics using generative AI*. Nature Methods (2024).
+- Theodoris C. V. ve ark. *Transfer learning enables predictions in network biology*. Nature 618:616 (2023). (Geneformer)
+- Huynh-Thu V. A. ve ark. *Inferring regulatory networks from expression data using tree-based methods*. PLoS ONE (2010). (GENIE3)
+- Moerman T. ve ark. *GRNBoost2 and Arboreto*. Bioinformatics (2019).
+- Dibaeinia P., Sinha S. *SERGIO: a single-cell expression simulator guided by gene regulatory networks*. Cell Systems 11:252 (2020).
+- Demšar J. *Statistical comparisons of classifiers over multiple data sets*. JMLR 7 (2006). (Friedman, Nemenyi, CD diyagramı)

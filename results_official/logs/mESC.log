@@ -1,0 +1,191 @@
+
+##### 2026-12-05 19:49  /usr/bin/python3 -u scripts/run_official_fm.py --beeline-root external/BEELINE --dataset mESC --networks ChIP-seq Non-specific-ChIP-seq STRING lofgof --skip-existing --ortholog-map external/HOM_MouseHumanSequence.rpt --scgpt-dir external/models/scGPT_human --geneformer-dir external/models/Geneformer/Geneformer-V1-10M --gf-dict-dir external/models/Geneformer/geneformer/gene_dictionaries_30m --n-top-genes 500 --device cuda --batch-size 64 --pert-batch-size 64 --n-jobs 48 --random-init-control --out results_official
+/content/bioinformatic_proje/grnfm/data/datasets.py:315: RuntimeWarning: Mean of empty slice
+  f"evaluable pairs (density {ds.truth_matrix()[M].mean():.3f}); input scale: {scale}")
+/usr/local/lib/python3.13/dist-packages/numpy/_core/_methods.py:142: RuntimeWarning: invalid value encountered in scalar divide
+  ret = ret.dtype.type(ret / rcount)
+  mESC_ChIP-seq_500: 421 cells, 0 significant TFs + 500 genes = 500 genes; 0 candidate regulators, 0 reference edges in 0 evaluable pairs (density nan); input scale: log2
+/content/bioinformatic_proje/grnfm/data/datasets.py:315: RuntimeWarning: Mean of empty slice
+  f"evaluable pairs (density {ds.truth_matrix()[M].mean():.3f}); input scale: {scale}")
+/usr/local/lib/python3.13/dist-packages/numpy/_core/_methods.py:142: RuntimeWarning: invalid value encountered in scalar divide
+  ret = ret.dtype.type(ret / rcount)
+  mESC_Non-specific-ChIP-seq_500: 421 cells, 0 significant TFs + 500 genes = 500 genes; 0 candidate regulators, 0 reference edges in 0 evaluable pairs (density nan); input scale: log2
+/content/bioinformatic_proje/grnfm/data/datasets.py:315: RuntimeWarning: Mean of empty slice
+  f"evaluable pairs (density {ds.truth_matrix()[M].mean():.3f}); input scale: {scale}")
+/usr/local/lib/python3.13/dist-packages/numpy/_core/_methods.py:142: RuntimeWarning: invalid value encountered in scalar divide
+  ret = ret.dtype.type(ret / rcount)
+  mESC_STRING_500: 421 cells, 0 significant TFs + 500 genes = 500 genes; 0 candidate regulators, 0 reference edges in 0 evaluable pairs (density nan); input scale: log2
+/content/bioinformatic_proje/grnfm/data/datasets.py:315: RuntimeWarning: Mean of empty slice
+  f"evaluable pairs (density {ds.truth_matrix()[M].mean():.3f}); input scale: {scale}")
+/usr/local/lib/python3.13/dist-packages/numpy/_core/_methods.py:142: RuntimeWarning: invalid value encountered in scalar divide
+  ret = ret.dtype.type(ret / rcount)
+  mESC_lofgof_500: 421 cells, 0 significant TFs + 500 genes = 500 genes; 0 candidate regulators, 0 reference edges in 0 evaluable pairs (density nan); input scale: log2
+device: cuda
+common gene panel: {'genes_total': 500, 'genes_known_scgpt': 359, 'genes_known_geneformer': 338, 'genes_common': 338}
+mESC_ChIP-seq_500: 421 cells x 338 genes, 0 candidate regulators (0 evaluated), 0 reference edges in 0 pairs
+mESC_Non-specific-ChIP-seq_500: 421 cells x 338 genes, 0 candidate regulators (0 evaluated), 0 reference edges in 0 pairs
+mESC_STRING_500: 421 cells x 338 genes, 0 candidate regulators (0 evaluated), 0 reference edges in 0 pairs
+mESC_lofgof_500: 421 cells x 338 genes, 0 candidate regulators (0 evaluated), 0 reference edges in 0 pairs
+models are run once for 4 networks: 0 candidate regulators, 0 of them evaluated in at least one network
+Traceback (most recent call last):
+  File "/content/bioinformatic_proje/scripts/run_official_fm.py", line 328, in <module>
+    main()
+    ~~~~^^
+  File "/content/bioinformatic_proje/scripts/run_official_fm.py", line 248, in main
+    sc, em, inf = cache.run(f"scGPT{sfx}", _fingerprint(base_fp, "scGPT", rnd, a.scgpt_dir), do_scgpt)
+                  ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/content/bioinformatic_proje/scripts/run_official_fm.py", line 127, in run
+    scores, embs, info = fn()
+                         ~~^^
+  File "/content/bioinformatic_proje/scripts/run_official_fm.py", line 242, in do_scgpt
+    sub, sc, inf = official.run_official_scgpt(U, a.scgpt_dir, ex, bin_mode="cell", device=dev, ortholog_map=om,
+                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                                               random_init=rnd, tag=f"scGPT_official{sfx}")
+                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/content/bioinformatic_proje/grnfm/models/official.py", line 117, in run_official_scgpt
+    out[f"{tag}_attn"] = A.attention_scores(Af, tf_idx)[A.PRIMARY_ATTENTION]
+                         ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^
+  File "/content/bioinformatic_proje/grnfm/grn/attention.py", line 129, in attention_scores
+    out[f"q2k_{name}"] = M[:, tf_idx].T                         # [tf, gene] = attn(query=gene -> key=tf)
+                         ~^^^^^^^^^^^
+IndexError: arrays used as indices must be of integer (or boolean) type
+
+##### 2026-12-05 20:05  /usr/bin/python3 -u scripts/run_official_fm.py --beeline-root external/BEELINE --dataset mESC --networks ChIP-seq Non-specific-ChIP-seq STRING lofgof --skip-existing --ortholog-map external/HOM_MouseHumanSequence.rpt --scgpt-dir external/models/scGPT_human --geneformer-dir external/models/Geneformer/Geneformer-V1-10M --gf-dict-dir external/models/Geneformer/geneformer/gene_dictionaries_30m --n-top-genes 500 --device cuda --batch-size 64 --pert-batch-size 64 --n-jobs 48 --random-init-control --out results_official
+  mESC: the expression data spell gene names in another case than the TF list / networks (e.g. ['0610009B22Rik', '0610009E02Rik', '0610009L18Rik'] vs ['AATF', 'ABL1', 'ABT1']) -> names matched ignoring case
+  mESC_ChIP-seq_500: 421 cells, 620 significant TFs + 500 genes = 1120 genes; 627 candidate regulators, 29613 reference edges in 85888 evaluable pairs (density 0.345); input scale: log2
+  mESC: the expression data spell gene names in another case than the TF list / networks (e.g. ['0610009B22Rik', '0610009E02Rik', '0610009L18Rik'] vs ['AATF', 'ABL1', 'ABT1']) -> names matched ignoring case
+  mESC_Non-specific-ChIP-seq_500: 421 cells, 620 significant TFs + 500 genes = 1120 genes; 620 candidate regulators, 6893 reference edges in 461820 evaluable pairs (density 0.015); input scale: log2
+  mESC: the expression data spell gene names in another case than the TF list / networks (e.g. ['0610009B22Rik', '0610009E02Rik', '0610009L18Rik'] vs ['AATF', 'ABL1', 'ABT1']) -> names matched ignoring case
+  mESC_STRING_500: 421 cells, 620 significant TFs + 500 genes = 1120 genes; 620 candidate regulators, 7762 reference edges in 320265 evaluable pairs (density 0.024); input scale: log2
+  mESC: the expression data spell gene names in another case than the TF list / networks (e.g. ['0610009B22Rik', '0610009E02Rik', '0610009L18Rik'] vs ['AATF', 'ABL1', 'ABT1']) -> names matched ignoring case
+  mESC_lofgof_500: 421 cells, 620 significant TFs + 500 genes = 1120 genes; 620 candidate regulators, 4169 reference edges in 26316 evaluable pairs (density 0.158); input scale: log2
+device: cuda
+common gene panel: {'genes_total': 1120, 'genes_known_scgpt': 962, 'genes_known_geneformer': 938, 'genes_common': 937}
+mESC_ChIP-seq_500: 421 cells x 937 genes, 616 candidate regulators (88 evaluated), 28470 reference edges in 81840 pairs
+mESC_Non-specific-ChIP-seq_500: 421 cells x 937 genes, 609 candidate regulators (511 evaluated), 6599 reference edges in 430773 pairs
+mESC_STRING_500: 421 cells x 937 genes, 609 candidate regulators (488 evaluated), 7296 reference edges in 305488 pairs
+mESC_lofgof_500: 421 cells x 937 genes, 609 candidate regulators (32 evaluated), 3923 reference edges in 23488 pairs
+models are run once for 4 networks: 616 candidate regulators, 573 of them evaluated in at least one network
+scGPT: 0 model parameters NOT found in the checkpoint []; unused checkpoint keys: 4; 738.9 s
+
+Loading weights:   0%|          | 0/106 [00:00<?, ?it/s]
+Loading weights: 100%|██████████| 106/106 [00:00<00:00, 11599.17it/s]
+Traceback (most recent call last):
+  File "/content/bioinformatic_proje/scripts/run_official_fm.py", line 328, in <module>
+    main()
+    ~~~~^^
+  File "/content/bioinformatic_proje/scripts/run_official_fm.py", line 266, in main
+    sc, em, inf = cache.run(f"Geneformer{sfx}", fp, do_gf)
+                  ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/content/bioinformatic_proje/scripts/run_official_fm.py", line 127, in run
+    scores, embs, info = fn()
+                         ~~^^
+  File "/content/bioinformatic_proje/scripts/run_official_fm.py", line 261, in do_gf
+    assert sub.n_genes == U.n_genes or a.no_common_panel
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError
+
+##### 2026-12-05 20:33  /usr/bin/python3 -u scripts/run_official_fm.py --beeline-root external/BEELINE --dataset mESC --networks ChIP-seq Non-specific-ChIP-seq STRING lofgof --skip-existing --ortholog-map external/HOM_MouseHumanSequence.rpt --scgpt-dir external/models/scGPT_human --geneformer-dir external/models/Geneformer/Geneformer-V1-10M --gf-dict-dir external/models/Geneformer/geneformer/gene_dictionaries_30m --n-top-genes 500 --device cuda --batch-size 64 --pert-batch-size 64 --n-jobs 48 --random-init-control --out results_official
+  mESC: the expression data spell gene names in another case than the TF list / networks (e.g. ['0610009B22Rik', '0610009E02Rik', '0610009L18Rik'] vs ['AATF', 'ABL1', 'ABT1']) -> names matched ignoring case
+  mESC_ChIP-seq_500: 421 cells, 620 significant TFs + 500 genes = 1120 genes; 627 candidate regulators, 29613 reference edges in 85888 evaluable pairs (density 0.345); input scale: log2
+  mESC: the expression data spell gene names in another case than the TF list / networks (e.g. ['0610009B22Rik', '0610009E02Rik', '0610009L18Rik'] vs ['AATF', 'ABL1', 'ABT1']) -> names matched ignoring case
+  mESC_Non-specific-ChIP-seq_500: 421 cells, 620 significant TFs + 500 genes = 1120 genes; 620 candidate regulators, 6893 reference edges in 461820 evaluable pairs (density 0.015); input scale: log2
+  mESC: the expression data spell gene names in another case than the TF list / networks (e.g. ['0610009B22Rik', '0610009E02Rik', '0610009L18Rik'] vs ['AATF', 'ABL1', 'ABT1']) -> names matched ignoring case
+  mESC_STRING_500: 421 cells, 620 significant TFs + 500 genes = 1120 genes; 620 candidate regulators, 7762 reference edges in 320265 evaluable pairs (density 0.024); input scale: log2
+  mESC: the expression data spell gene names in another case than the TF list / networks (e.g. ['0610009B22Rik', '0610009E02Rik', '0610009L18Rik'] vs ['AATF', 'ABL1', 'ABT1']) -> names matched ignoring case
+  mESC_lofgof_500: 421 cells, 620 significant TFs + 500 genes = 1120 genes; 620 candidate regulators, 4169 reference edges in 26316 evaluable pairs (density 0.158); input scale: log2
+device: cuda
+common gene panel: {'genes_total': 1120, 'genes_known_scgpt': 962, 'genes_known_geneformer': 937, 'genes_common': 936}
+mESC_ChIP-seq_500: 421 cells x 936 genes, 616 candidate regulators (88 evaluated), 28443 reference edges in 81752 pairs
+mESC_Non-specific-ChIP-seq_500: 421 cells x 936 genes, 609 candidate regulators (511 evaluated), 6599 reference edges in 430773 pairs
+mESC_STRING_500: 421 cells x 936 genes, 609 candidate regulators (488 evaluated), 7296 reference edges in 305488 pairs
+mESC_lofgof_500: 421 cells x 936 genes, 609 candidate regulators (32 evaluated), 3923 reference edges in 23488 pairs
+models are run once for 4 networks: 616 candidate regulators, 573 of them evaluated in at least one network
+scGPT: cache out of date, recomputing
+scGPT: 0 model parameters NOT found in the checkpoint []; unused checkpoint keys: 4; 737.4 s
+
+Loading weights:   0%|          | 0/106 [00:00<?, ?it/s]
+Loading weights: 100%|██████████| 106/106 [00:00<00:00, 11784.56it/s]
+Geneformer: {'genes_kept': 936, 'genes_total': 936, 'cells_used': 421, 'context_genes': 18385, 'mean_tokens_per_cell': 2048.0, 'special_tokens': False, 'max_len': 2048, 'n_layers': 6, 'd_model': 256, 'random_init': False, 'seconds': 169.0}
+scGPT_randinit: 0 model parameters NOT found in the checkpoint []; unused checkpoint keys: 0; 739.6 s
+
+Loading weights:   0%|          | 0/106 [00:00<?, ?it/s]
+Loading weights: 100%|██████████| 106/106 [00:00<00:00, 11228.60it/s]
+Geneformer_randinit: {'genes_kept': 936, 'genes_total': 936, 'cells_used': 421, 'context_genes': 18385, 'mean_tokens_per_cell': 2048.0, 'special_tokens': False, 'max_len': 2048, 'n_layers': 6, 'd_model': 256, 'random_init': True, 'seconds': 169.0}
+
+== mESC_ChIP-seq_500
+                           method  auroc  aupr_ratio   epr  auroc_pertf
+     scGPT_official_randinit_attn  0.581       1.201 1.223        0.500
+                target_expression  0.527       1.061 1.074        0.555
+Geneformer_official_randinit_attn  0.527       1.059 1.062        0.527
+                           genie3  0.518       1.037 1.041        0.515
+         Geneformer_official_attn  0.515       1.040 1.008        0.518
+                      mutual_info  0.513       1.025 1.018        0.491
+              scGPT_official_attn  0.513       1.005 0.980        0.526
+     scGPT_official_randinit_pert  0.511       1.025 1.032        0.481
+                    tf_expression  0.509       0.977 0.961        0.500
+Geneformer_official_randinit_pert  0.506       1.013 1.037        0.498
+                          pearson  0.504       1.021 1.018        0.497
+                        grnboost2  0.504       1.008 1.011        0.504
+         Geneformer_official_pert  0.501       1.008 1.031        0.497
+                           random  0.500       1.000 0.999        0.500
+                         spearman  0.496       0.998 0.996        0.487
+              scGPT_official_pert  0.491       1.005 0.973        0.508
+
+== mESC_Non-specific-ChIP-seq_500
+                           method  auroc  aupr_ratio   epr  auroc_pertf
+         Geneformer_official_attn  0.570       1.246 1.820        0.530
+Geneformer_official_randinit_attn  0.569       1.216 1.672        0.536
+                           genie3  0.563       1.468 2.790        0.529
+                    tf_expression  0.551       1.161 0.984        0.500
+                          pearson  0.550       1.307 2.236        0.525
+                      mutual_info  0.548       1.262 2.344        0.525
+                         spearman  0.546       1.295 2.295        0.525
+              scGPT_official_attn  0.545       1.641 3.047        0.579
+              scGPT_official_pert  0.532       1.336 2.473        0.522
+                target_expression  0.529       1.090 0.916        0.535
+                        grnboost2  0.519       1.138 2.523        0.509
+     scGPT_official_randinit_pert  0.516       1.071 1.167        0.501
+     scGPT_official_randinit_attn  0.504       1.008 0.772        0.493
+Geneformer_official_randinit_pert  0.503       1.040 1.246        0.504
+         Geneformer_official_pert  0.502       1.099 1.672        0.499
+                           random  0.500       1.003 1.019        0.500
+
+== mESC_STRING_500
+                           method  auroc  aupr_ratio   epr  auroc_pertf
+              scGPT_official_attn  0.643       2.229 3.340        0.635
+Geneformer_official_randinit_attn  0.604       1.320 0.993        0.547
+                    tf_expression  0.601       1.413 1.910        0.500
+         Geneformer_official_attn  0.598       1.337 1.492        0.546
+                           genie3  0.597       1.640 2.560        0.561
+                          pearson  0.570       1.402 1.911        0.560
+                      mutual_info  0.566       1.291 1.900        0.554
+                         spearman  0.564       1.278 1.699        0.560
+                target_expression  0.562       1.195 1.195        0.541
+              scGPT_official_pert  0.541       1.365 2.244        0.535
+     scGPT_official_randinit_pert  0.532       1.119 1.199        0.506
+                        grnboost2  0.519       1.138 2.250        0.519
+         Geneformer_official_pert  0.502       1.101 1.676        0.509
+Geneformer_official_randinit_pert  0.501       1.042 1.245        0.505
+                           random  0.500       1.001 0.996        0.500
+     scGPT_official_randinit_attn  0.488       0.977 0.832        0.499
+
+== mESC_lofgof_500
+                           method  auroc  aupr_ratio   epr  auroc_pertf
+              scGPT_official_pert  0.601       1.478 1.569        0.595
+              scGPT_official_attn  0.548       1.235 1.212        0.557
+                      mutual_info  0.531       1.179 1.337        0.543
+         Geneformer_official_attn  0.531       1.182 1.224        0.487
+                    tf_expression  0.527       1.171 1.404        0.500
+                        grnboost2  0.525       1.102 1.229        0.510
+                         spearman  0.525       1.128 1.238        0.549
+                           genie3  0.519       1.203 1.309        0.495
+                          pearson  0.517       1.165 1.268        0.540
+Geneformer_official_randinit_pert  0.513       1.048 1.166        0.500
+                           random  0.502       1.006 1.005        0.503
+Geneformer_official_randinit_attn  0.498       0.933 0.789        0.476
+     scGPT_official_randinit_attn  0.491       0.979 0.986        0.516
+     scGPT_official_randinit_pert  0.489       0.984 0.974        0.513
+         Geneformer_official_pert  0.487       0.971 1.038        0.500
+                target_expression  0.450       0.890 0.796        0.423
+-> results_official

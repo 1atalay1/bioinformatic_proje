@@ -1,0 +1,261 @@
+REAL scGPT / Geneformer CHECKPOINTS ON THE REAL BEELINE DATA
+====================================================================================================
+22 runs (data set x reference network): hESC_ChIP-seq_500, hESC_Non-specific-ChIP-seq_500, hESC_STRING_500, hHep_ChIP-seq_500, hHep_Non-specific-ChIP-seq_500, hHep_STRING_500, mDC_ChIP-seq_500, mDC_Non-specific-ChIP-seq_500, mDC_STRING_500, mESC_ChIP-seq_500, mESC_Non-specific-ChIP-seq_500, mESC_STRING_500, mESC_lofgof_500, mHSC-E_ChIP-seq_500, mHSC-E_Non-specific-ChIP-seq_500, mHSC-E_STRING_500, mHSC-GM_ChIP-seq_500, mHSC-GM_Non-specific-ChIP-seq_500, mHSC-GM_STRING_500, mHSC-L_ChIP-seq_500, mHSC-L_Non-specific-ChIP-seq_500, mHSC-L_STRING_500
+Every method is scored on the same gene panel of a run (genes known to both models) and the same reference edges.
+Means are over runs; 95% bootstrap CI over runs; rank 1 = best.  'untrained copy' = the same architecture with random weights
+(a read-out that does not beat it has not learned anything).
+
+
+1. MAIN COMPARISON
+----------------------------------------------------------------------------------------------------
+AUROC (chance = 0.5):
+                                    method  mean  ci_low  ci_high  median  avg_rank
+        scGPT attention (released weights) 0.599   0.564    0.636   0.586     3.818
+                                    GENIE3 0.577   0.546    0.610   0.549     5.227
+     scGPT perturbation (released weights) 0.565   0.535    0.597   0.541     7.227
+                                   Pearson 0.556   0.530    0.586   0.532     7.318
+   Geneformer attention (released weights) 0.542   0.521    0.563   0.540     7.364
+                                  Spearman 0.556   0.528    0.586   0.534     7.545
+                        Mutual information 0.558   0.525    0.592   0.531     7.545
+                 TF expression only (null) 0.558   0.526    0.592   0.570     7.591
+     Geneformer attention (untrained copy) 0.523   0.502    0.544   0.529     7.773
+             Target expression only (null) 0.524   0.503    0.541   0.539     8.455
+                                 GRNBoost2 0.536   0.517    0.558   0.519     8.727
+Geneformer perturbation (released weights) 0.511   0.503    0.520   0.503    10.955
+          scGPT attention (untrained copy) 0.495   0.471    0.515   0.499    11.091
+       scGPT perturbation (untrained copy) 0.508   0.495    0.520   0.514    11.182
+                                    Random 0.500   0.500    0.500   0.500    11.955
+  Geneformer perturbation (untrained copy) 0.490   0.481    0.497   0.498    12.227
+
+AUPR ratio (chance = 1.0):
+                                    method  mean  ci_low  ci_high  median  avg_rank
+        scGPT attention (released weights) 1.967   1.557    2.453   1.828     4.409
+                                    GENIE3 2.038   1.471    2.745   1.271     5.091
+                                   Pearson 2.001   1.397    2.744   1.140     5.955
+                                  Spearman 2.001   1.399    2.731   1.156     6.636
+     scGPT perturbation (released weights) 1.450   1.241    1.702   1.299     6.636
+                        Mutual information 2.028   1.375    2.825   1.117     7.227
+     Geneformer attention (untrained copy) 1.105   1.026    1.189   1.111     8.045
+   Geneformer attention (released weights) 1.143   1.082    1.207   1.103     8.182
+                 TF expression only (null) 1.216   1.118    1.315   1.212     8.364
+                                 GRNBoost2 1.544   1.202    1.975   1.089     8.409
+             Target expression only (null) 1.084   1.028    1.135   1.097     8.727
+Geneformer perturbation (released weights) 1.061   1.028    1.098   1.036    10.409
+  Geneformer perturbation (untrained copy) 0.990   0.965    1.013   1.009    11.636
+          scGPT attention (untrained copy) 1.000   0.962    1.043   0.979    11.864
+       scGPT perturbation (untrained copy) 1.033   0.996    1.070   1.025    12.182
+                                    Random 1.006   1.004    1.009   1.004    12.227
+
+early precision ratio (EPR) (chance = 1.0):
+                                    method  mean  ci_low  ci_high  median  avg_rank
+                                    GENIE3 2.831   2.005    3.781   1.712     3.841
+        scGPT attention (released weights) 2.620   2.002    3.274   2.515     5.068
+                                   Pearson 2.778   1.890    3.787   1.449     5.091
+                                  Spearman 2.735   1.879    3.727   1.557     5.955
+                        Mutual information 2.698   1.809    3.731   1.404     6.136
+                                 GRNBoost2 2.471   1.796    3.245   1.620     6.386
+     scGPT perturbation (released weights) 1.930   1.489    2.428   1.479     7.477
+     Geneformer attention (untrained copy) 1.211   0.999    1.434   1.077     8.136
+             Target expression only (null) 1.135   1.012    1.256   1.097     8.909
+Geneformer perturbation (released weights) 1.253   1.124    1.401   1.169     9.409
+                 TF expression only (null) 1.041   0.868    1.217   0.992    10.864
+   Geneformer attention (released weights) 0.941   0.796    1.092   0.996    11.227
+                                    Random 0.998   0.989    1.006   1.000    11.364
+       scGPT perturbation (untrained copy) 1.046   0.951    1.144   0.997    11.432
+  Geneformer perturbation (untrained copy) 0.951   0.866    1.033   0.972    11.932
+          scGPT attention (untrained copy) 0.854   0.763    0.951   0.839    12.773
+
+within-TF AUROC (chance = 0.5):
+                                    method  mean  ci_low  ci_high  median  avg_rank
+        scGPT attention (released weights) 0.605   0.576    0.635   0.622     2.318
+                                    GENIE3 0.561   0.538    0.584   0.554     4.818
+                        Mutual information 0.533   0.515    0.549   0.531     6.727
+     scGPT perturbation (released weights) 0.542   0.515    0.569   0.562     6.909
+             Target expression only (null) 0.524   0.497    0.547   0.542     7.136
+                                  Spearman 0.527   0.513    0.542   0.533     7.727
+   Geneformer attention (released weights) 0.522   0.503    0.540   0.522     7.955
+                                 GRNBoost2 0.521   0.511    0.533   0.515     7.955
+                                   Pearson 0.524   0.508    0.540   0.527     8.136
+     Geneformer attention (untrained copy) 0.510   0.494    0.526   0.520     9.318
+Geneformer perturbation (released weights) 0.502   0.496    0.508   0.504    10.409
+          scGPT attention (untrained copy) 0.501   0.495    0.508   0.501    11.000
+                                    Random 0.501   0.499    0.502   0.500    11.045
+                 TF expression only (null) 0.500   0.500    0.500   0.500    11.091
+  Geneformer perturbation (untrained copy) 0.498   0.494    0.503   0.498    11.227
+       scGPT perturbation (untrained copy) 0.486   0.477    0.495   0.486    12.227
+
+
+2. RELEASED WEIGHTS vs CONTROLS (paired over runs; two-sided Wilcoxon needs >= 6 runs)
+----------------------------------------------------------------------------------------------------
+     metric                                          a                                        b  runs  mean_a  mean_b  mean_diff  wins  losses  effect_r     p
+      auroc         scGPT attention (released weights)         scGPT attention (untrained copy)    22   0.599   0.495      0.104    19       3     0.826 0.000
+      auroc         scGPT attention (released weights)                                   GENIE3    22   0.599   0.577      0.022    15       7     0.613 0.010
+      auroc         scGPT attention (released weights)                                   Random    22   0.599   0.500      0.099    20       2     0.881 0.000
+      auroc      scGPT perturbation (released weights)      scGPT perturbation (untrained copy)    22   0.565   0.508      0.058    19       3     0.858 0.000
+      auroc      scGPT perturbation (released weights)                                   GENIE3    22   0.565   0.577     -0.012     6      16    -0.542 0.025
+      auroc      scGPT perturbation (released weights)                                   Random    22   0.565   0.500      0.065    17       5     0.739 0.001
+      auroc    Geneformer attention (released weights)    Geneformer attention (untrained copy)    22   0.542   0.523      0.019     9      13     0.091 0.726
+      auroc    Geneformer attention (released weights)                                   GENIE3    22   0.542   0.577     -0.035     8      14    -0.549 0.023
+      auroc    Geneformer attention (released weights)                                   Random    22   0.542   0.500      0.042    19       3     0.755 0.001
+      auroc Geneformer perturbation (released weights) Geneformer perturbation (untrained copy)    22   0.511   0.490      0.021    11      11     0.360 0.147
+      auroc Geneformer perturbation (released weights)                                   GENIE3    22   0.511   0.577     -0.066     5      17    -0.763 0.001
+      auroc Geneformer perturbation (released weights)                                   Random    22   0.511   0.500      0.011    14       8     0.383 0.121
+        epr         scGPT attention (released weights)         scGPT attention (untrained copy)    22   2.620   0.854      1.767    20       2     0.897 0.000
+        epr         scGPT attention (released weights)                                   GENIE3    22   2.620   2.831     -0.211    10      12    -0.067 0.799
+        epr         scGPT attention (released weights)                                   Random    22   2.620   0.998      1.622    21       1     0.984 0.000
+        epr      scGPT perturbation (released weights)      scGPT perturbation (untrained copy)    22   1.930   1.046      0.884    17       5     0.747 0.001
+        epr      scGPT perturbation (released weights)                                   GENIE3    22   1.930   2.831     -0.902     4      18    -0.747 0.001
+        epr      scGPT perturbation (released weights)                                   Random    22   1.930   0.998      0.931    17       5     0.779 0.001
+        epr    Geneformer attention (released weights)    Geneformer attention (untrained copy)    22   0.941   1.211     -0.270     8      14    -0.447 0.068
+        epr    Geneformer attention (released weights)                                   GENIE3    22   0.941   2.831     -1.890     3      19    -0.889 0.000
+        epr    Geneformer attention (released weights)                                   Random    22   0.941   0.998     -0.057    12      10    -0.099 0.702
+        epr Geneformer perturbation (released weights) Geneformer perturbation (untrained copy)    22   1.253   0.951      0.302    16       6     0.628 0.008
+        epr Geneformer perturbation (released weights)                                   GENIE3    22   1.253   2.831     -1.578     1      21    -0.945 0.000
+        epr Geneformer perturbation (released weights)                                   Random    22   1.253   0.998      0.255    17       5     0.747 0.001
+auroc_pertf         scGPT attention (released weights)         scGPT attention (untrained copy)    22   0.605   0.501      0.104    21       1     0.976 0.000
+auroc_pertf         scGPT attention (released weights)                                   GENIE3    22   0.605   0.561      0.044    19       3     0.858 0.000
+auroc_pertf         scGPT attention (released weights)                                   Random    22   0.605   0.501      0.105    21       1     0.953 0.000
+auroc_pertf      scGPT perturbation (released weights)      scGPT perturbation (untrained copy)    22   0.542   0.486      0.056    18       4     0.692 0.003
+auroc_pertf      scGPT perturbation (released weights)                                   GENIE3    22   0.542   0.561     -0.019     5      17    -0.549 0.023
+auroc_pertf      scGPT perturbation (released weights)                                   Random    22   0.542   0.501      0.041    17       5     0.573 0.017
+auroc_pertf    Geneformer attention (released weights)    Geneformer attention (untrained copy)    22   0.522   0.510      0.012    13       9     0.328 0.187
+auroc_pertf    Geneformer attention (released weights)                                   GENIE3    22   0.522   0.561     -0.039     4      18    -0.794 0.001
+auroc_pertf    Geneformer attention (released weights)                                   Random    22   0.522   0.501      0.021    17       5     0.518 0.033
+auroc_pertf Geneformer perturbation (released weights) Geneformer perturbation (untrained copy)    22   0.502   0.498      0.004    13       9     0.281 0.262
+auroc_pertf Geneformer perturbation (released weights)                                   GENIE3    22   0.502   0.561     -0.059     3      19    -0.842 0.000
+auroc_pertf Geneformer perturbation (released weights)                                   Random    22   0.502   0.501      0.002    13       9     0.209 0.406
+
+Better than the random baseline? (one-sided Wilcoxon over runs, Holm-corrected; AUROC)
+                                    method  mean  random  mean_gain  frac_datasets_above     p  p_holm  better_than_random
+        scGPT attention (released weights) 0.599     0.5      0.099                0.909 0.000   0.000                True
+                                    GENIE3 0.577     0.5      0.077                0.864 0.000   0.002                True
+     scGPT perturbation (released weights) 0.565     0.5      0.065                0.773 0.001   0.007                True
+                 TF expression only (null) 0.558     0.5      0.058                0.773 0.002   0.013                True
+                        Mutual information 0.558     0.5      0.058                0.682 0.006   0.040                True
+                                   Pearson 0.556     0.5      0.057                0.818 0.000   0.004                True
+                                  Spearman 0.556     0.5      0.056                0.727 0.001   0.011                True
+   Geneformer attention (released weights) 0.542     0.5      0.042                0.864 0.001   0.006                True
+                                 GRNBoost2 0.536     0.5      0.036                0.864 0.000   0.002                True
+             Target expression only (null) 0.524     0.5      0.024                0.818 0.020   0.117               False
+     Geneformer attention (untrained copy) 0.523     0.5      0.023                0.636 0.043   0.214               False
+Geneformer perturbation (released weights) 0.511     0.5      0.011                0.636 0.060   0.241               False
+       scGPT perturbation (untrained copy) 0.508     0.5      0.008                0.636 0.105   0.315               False
+          scGPT attention (untrained copy) 0.495     0.5     -0.005                0.545 0.462   0.924               False
+  Geneformer perturbation (untrained copy) 0.490     0.5     -0.010                0.409 0.947   0.947               False
+
+
+3. BY REFERENCE NETWORK AND SPECIES (mean AUROC / mean EPR)
+----------------------------------------------------------------------------------------------------
+auroc by network:
+network                                     ChIP-seq  Non-specific-ChIP-seq  STRING  lofgof
+Geneformer attention (released weights)        0.509                  0.531   0.587   0.531
+Geneformer perturbation (released weights)     0.512                  0.508   0.517   0.487
+Geneformer attention (untrained copy)          0.546                  0.511   0.516   0.498
+Geneformer perturbation (untrained copy)       0.496                  0.486   0.483   0.513
+GENIE3                                         0.515                  0.568   0.656   0.519
+GRNBoost2                                      0.497                  0.540   0.572   0.525
+Mutual information                             0.504                  0.544   0.630   0.531
+Pearson                                        0.511                  0.550   0.614   0.517
+Random                                         0.500                  0.500   0.500   0.502
+scGPT attention (released weights)             0.542                  0.567   0.696   0.548
+scGPT perturbation (released weights)          0.505                  0.562   0.623   0.601
+scGPT attention (untrained copy)               0.470                  0.519   0.495   0.491
+scGPT perturbation (untrained copy)            0.494                  0.505   0.526   0.489
+Spearman                                       0.502                  0.555   0.615   0.525
+
+epr by network:
+network                                     ChIP-seq  Non-specific-ChIP-seq  STRING  lofgof
+Geneformer attention (released weights)        1.040                  0.911   0.833   1.224
+Geneformer perturbation (released weights)     1.039                  1.239   1.513   1.038
+Geneformer attention (untrained copy)          1.219                  1.356   1.119   0.789
+Geneformer perturbation (untrained copy)       0.984                  0.929   0.909   1.166
+GENIE3                                         1.036                  3.127   4.547   1.309
+GRNBoost2                                      1.001                  2.704   3.883   1.229
+Mutual information                             1.028                  3.054   4.205   1.337
+Pearson                                        1.057                  3.148   4.344   1.268
+Random                                         0.998                  1.000   0.996   1.005
+scGPT attention (released weights)             1.073                  2.799   4.191   1.212
+scGPT perturbation (released weights)          1.016                  2.184   2.640   1.569
+scGPT attention (untrained copy)               1.000                  0.741   0.801   0.986
+scGPT perturbation (untrained copy)            0.964                  1.014   1.169   0.974
+Spearman                                       1.047                  3.178   4.192   1.238
+
+auroc by species:
+species                                     human  mouse
+Geneformer attention (released weights)     0.516  0.552
+Geneformer perturbation (released weights)  0.506  0.513
+Geneformer attention (untrained copy)       0.533  0.520
+Geneformer perturbation (untrained copy)    0.500  0.486
+GENIE3                                      0.537  0.592
+GRNBoost2                                   0.512  0.545
+Mutual information                          0.532  0.568
+Pearson                                     0.529  0.567
+Random                                      0.500  0.500
+scGPT attention (released weights)          0.549  0.618
+scGPT perturbation (released weights)       0.518  0.583
+scGPT attention (untrained copy)            0.500  0.493
+scGPT perturbation (untrained copy)         0.493  0.513
+Spearman                                    0.526  0.567
+
+epr by species:
+species                                     human  mouse
+Geneformer attention (released weights)     0.939  0.942
+Geneformer perturbation (released weights)  1.090  1.315
+Geneformer attention (untrained copy)       1.371  1.151
+Geneformer perturbation (untrained copy)    0.988  0.937
+GENIE3                                      1.935  3.167
+GRNBoost2                                   1.749  2.741
+Mutual information                          1.634  3.096
+Pearson                                     1.697  3.184
+Random                                      1.005  0.996
+scGPT attention (released weights)          2.174  2.788
+scGPT perturbation (released weights)       1.067  2.253
+scGPT attention (untrained copy)            0.824  0.865
+scGPT perturbation (untrained copy)         1.061  1.040
+Spearman                                    1.659  3.138
+
+
+4. RANKING TEST (AUROC, main methods)
+----------------------------------------------------------------------------------------------------
+Friedman p = 1.46e-08 over 22 runs and 10 methods; Nemenyi critical difference = 2.89 (average ranks closer than this are not significantly different)
+method
+scGPT attention (released weights)            2.73
+GENIE3                                        3.50
+Geneformer attention (released weights)       5.27
+Mutual information                            5.32
+Pearson                                       5.36
+scGPT perturbation (released weights)         5.41
+Spearman                                      5.64
+GRNBoost2                                     6.32
+Geneformer perturbation (released weights)    7.32
+Random                                        8.14
+
+
+5. PRECISION OF THE TOP-20 EDGES (share in the reference network, mean over runs)
+----------------------------------------------------------------------------------------------------
+scGPT attention (released weights)            0.414
+GENIE3                                        0.380
+Pearson                                       0.311
+scGPT perturbation (released weights)         0.275
+GRNBoost2                                     0.250
+Geneformer perturbation (untrained copy)      0.173
+Geneformer attention (released weights)       0.170
+scGPT attention (untrained copy)              0.150
+Geneformer attention (untrained copy)         0.145
+Geneformer perturbation (released weights)    0.118
+scGPT perturbation (untrained copy)           0.111
+
+
+6. WELL-KNOWN REGULATORS (cell-type ChIP-seq): reference targets among each method's top-10 predicted targets
+----------------------------------------------------------------------------------------------------
+[hESC_ChIP-seq_500]
+  NANOG (343 reference targets in the panel): GENIE3: 3/10 | Pearson: 4/10 | GRNBoost2: 4/10 | scGPT attention (released weights): 4/10 | scGPT perturbation (released weights): 2/10 | Geneformer attention (released weights): 5/10 | Geneformer perturbation (released weights): 8/10
+  POU5F1 (86 reference targets in the panel): GENIE3: 4/10 | Pearson: 3/10 | GRNBoost2: 2/10 | scGPT attention (released weights): 2/10 | scGPT perturbation (released weights): 0/10 | Geneformer attention (released weights): 0/10 | Geneformer perturbation (released weights): 1/10
+  SOX2 (250 reference targets in the panel): GENIE3: 3/10 | Pearson: 4/10 | GRNBoost2: 4/10 | scGPT attention (released weights): 2/10 | scGPT perturbation (released weights): 2/10 | Geneformer attention (released weights): 1/10 | Geneformer perturbation (released weights): 5/10
+  OTX2 (336 reference targets in the panel): GENIE3: 3/10 | Pearson: 4/10 | GRNBoost2: 2/10 | scGPT attention (released weights): 2/10 | scGPT perturbation (released weights): 3/10 | Geneformer attention (released weights): 2/10 | Geneformer perturbation (released weights): 3/10
+  ZIC2 (0 reference targets in the panel): GENIE3: 0/10 | Pearson: 0/10 | GRNBoost2: 0/10 | scGPT attention (released weights): 0/10 | scGPT perturbation (released weights): 0/10 | Geneformer attention (released weights): 0/10 | Geneformer perturbation (released weights): 0/10
+[hHep_ChIP-seq_500]
+  HNF4A (321 reference targets in the panel): GENIE3: 5/10 | Pearson: 5/10 | GRNBoost2: 6/10 | scGPT attention (released weights): 8/10 | scGPT perturbation (released weights): 6/10 | Geneformer attention (released weights): 3/10 | Geneformer perturbation (released weights): 6/10
+  FOXA1 (459 reference targets in the panel): GENIE3: 6/10 | Pearson: 4/10 | GRNBoost2: 5/10 | scGPT attention (released weights): 6/10 | scGPT perturbation (released weights): 6/10 | Geneformer attention (released weights): 6/10 | Geneformer perturbation (released weights): 10/10
+  FOXA2 (654 reference targets in the panel): GENIE3: 6/10 | Pearson: 8/10 | GRNBoost2: 9/10 | scGPT attention (released weights): 5/10 | scGPT perturbation (released weights): 8/10 | Geneformer attention (released weights): 8/10 | Geneformer perturbation (released weights): 8/10
+  CEBPA (0 reference targets in the panel): GENIE3: 0/10 | Pearson: 0/10 | GRNBoost2: 0/10 | scGPT attention (released weights): 0/10 | scGPT perturbation (released weights): 0/10 | Geneformer attention (released weights): 0/10 | Geneformer perturbation (released weights): 0/10

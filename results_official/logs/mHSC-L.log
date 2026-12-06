@@ -1,0 +1,79 @@
+
+##### 2026-12-05 21:30  /usr/bin/python3 -u scripts/run_official_fm.py --beeline-root external/BEELINE --dataset mHSC-L --networks ChIP-seq Non-specific-ChIP-seq STRING --skip-existing --ortholog-map external/HOM_MouseHumanSequence.rpt --scgpt-dir external/models/scGPT_human --geneformer-dir external/models/Geneformer/Geneformer-V1-10M --gf-dict-dir external/models/Geneformer/geneformer/gene_dictionaries_30m --n-top-genes 500 --device cuda --batch-size 64 --pert-batch-size 64 --n-jobs 48 --random-init-control --out results_official
+  mHSC-L_ChIP-seq_500: 847 cells, 60 significant TFs + 500 genes = 560 genes; 61 candidate regulators, 4398 reference edges in 8384 evaluable pairs (density 0.525); input scale: log2
+  mHSC-L_Non-specific-ChIP-seq_500: 847 cells, 60 significant TFs + 500 genes = 560 genes; 60 candidate regulators, 279 reference edges in 5845 evaluable pairs (density 0.048); input scale: log2
+  mHSC-L_STRING_500: 847 cells, 60 significant TFs + 500 genes = 560 genes; 60 candidate regulators, 137 reference edges in 2847 evaluable pairs (density 0.048); input scale: log2
+device: cuda
+common gene panel: {'genes_total': 560, 'genes_known_scgpt': 514, 'genes_known_geneformer': 503, 'genes_common': 503}
+mHSC-L_ChIP-seq_500: 847 cells x 503 genes, 61 candidate regulators (16 evaluated), 4192 reference edges in 7952 pairs
+mHSC-L_Non-specific-ChIP-seq_500: 847 cells x 503 genes, 60 candidate regulators (35 evaluated), 272 reference edges in 5635 pairs
+mHSC-L_STRING_500: 847 cells x 503 genes, 60 candidate regulators (39 evaluated), 137 reference edges in 2847 pairs
+models are run once for 3 networks: 61 candidate regulators, 50 of them evaluated in at least one network
+scGPT: 0 model parameters NOT found in the checkpoint []; unused checkpoint keys: 4; 30.7 s
+
+Loading weights:   0%|          | 0/106 [00:00<?, ?it/s]
+Loading weights: 100%|██████████| 106/106 [00:00<00:00, 12148.10it/s]
+Geneformer: {'genes_kept': 503, 'genes_total': 503, 'cells_used': 847, 'context_genes': 4762, 'mean_tokens_per_cell': 2041.7945690672964, 'special_tokens': False, 'max_len': 2048, 'n_layers': 6, 'd_model': 256, 'random_init': False, 'seconds': 51.0}
+scGPT_randinit: 0 model parameters NOT found in the checkpoint []; unused checkpoint keys: 0; 30.9 s
+
+Loading weights:   0%|          | 0/106 [00:00<?, ?it/s]
+Loading weights: 100%|██████████| 106/106 [00:00<00:00, 10921.59it/s]
+Geneformer_randinit: {'genes_kept': 503, 'genes_total': 503, 'cells_used': 847, 'context_genes': 4762, 'mean_tokens_per_cell': 2041.7945690672964, 'special_tokens': False, 'max_len': 2048, 'n_layers': 6, 'd_model': 256, 'random_init': True, 'seconds': 51.1}
+
+== mHSC-L_ChIP-seq_500
+                           method  auroc  aupr_ratio   epr  auroc_pertf
+                target_expression  0.574       1.094 1.106        0.606
+                    tf_expression  0.558       1.164 1.184        0.500
+              scGPT_official_attn  0.539       1.070 1.052        0.504
+Geneformer_official_randinit_attn  0.527       1.044 1.043        0.563
+                      mutual_info  0.523       0.995 1.053        0.570
+                           genie3  0.521       1.014 1.044        0.530
+         Geneformer_official_pert  0.507       1.020 1.003        0.507
+                        grnboost2  0.501       0.988 1.004        0.506
+                          pearson  0.500       0.987 1.005        0.479
+                           random  0.499       1.001 1.000        0.501
+              scGPT_official_pert  0.499       1.017 0.995        0.463
+                         spearman  0.496       0.982 0.996        0.486
+     scGPT_official_randinit_pert  0.482       0.969 0.978        0.457
+Geneformer_official_randinit_pert  0.477       0.986 0.958        0.501
+         Geneformer_official_attn  0.441       0.898 0.931        0.470
+     scGPT_official_randinit_attn  0.355       0.824 0.814        0.494
+
+== mHSC-L_Non-specific-ChIP-seq_500
+                           method  auroc  aupr_ratio   epr  auroc_pertf
+                           genie3  0.636       2.518 2.894        0.585
+                      mutual_info  0.628       2.825 3.656        0.604
+              scGPT_official_attn  0.621       2.240 2.742        0.620
+              scGPT_official_pert  0.608       1.705 3.047        0.570
+                         spearman  0.589       2.283 3.275        0.566
+                    tf_expression  0.586       1.428 2.019        0.500
+                        grnboost2  0.585       1.949 2.894        0.530
+                          pearson  0.567       2.350 3.504        0.567
+     scGPT_official_randinit_pert  0.551       1.131 1.066        0.478
+                target_expression  0.544       1.160 1.582        0.571
+Geneformer_official_randinit_attn  0.531       1.174 1.676        0.523
+         Geneformer_official_attn  0.512       1.042 0.990        0.511
+         Geneformer_official_pert  0.503       1.052 1.371        0.465
+     scGPT_official_randinit_attn  0.498       0.949 0.685        0.517
+                           random  0.497       1.014 0.963        0.500
+Geneformer_official_randinit_pert  0.486       0.916 0.762        0.491
+
+== mHSC-L_STRING_500
+                           method  auroc  aupr_ratio   epr  auroc_pertf
+              scGPT_official_attn  0.725       5.614 6.371        0.711
+                           genie3  0.710       6.374 6.674        0.658
+              scGPT_official_pert  0.699       3.178 5.157        0.651
+                      mutual_info  0.693       6.668 6.523        0.611
+                        grnboost2  0.652       4.294 5.461        0.598
+                         spearman  0.637       5.980 6.371        0.542
+                          pearson  0.637       6.035 6.371        0.544
+                    tf_expression  0.616       1.365 1.216        0.500
+Geneformer_official_randinit_attn  0.586       1.523 2.579        0.502
+         Geneformer_official_attn  0.562       1.175 0.303        0.545
+                target_expression  0.538       1.074 0.790        0.541
+         Geneformer_official_pert  0.522       1.069 1.365        0.476
+                           random  0.499       1.026 0.931        0.494
+     scGPT_official_randinit_pert  0.495       0.991 0.758        0.470
+     scGPT_official_randinit_attn  0.486       0.940 0.303        0.487
+Geneformer_official_randinit_pert  0.454       0.910 0.607        0.496
+-> results_official

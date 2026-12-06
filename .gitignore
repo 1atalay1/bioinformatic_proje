@@ -1,6 +1,10 @@
 __pycache__/
 *.pyc
 .ipynb_checkpoints/
-# downloaded data / weights and real-model outputs (scripts/download_real_data.py, scripts/run_official_fm.py)
+# downloaded data / weights and the large real-model outputs (score matrices, saved panels, step cache);
+# the metrics, logs and analysis/ of results_official/ are kept in the repository
 external/
-results_official/
+results_official/scores/
+results_official/datasets/
+results_official/cache/
+.pytest_cache/
