@@ -259,3 +259,58 @@ scGPT perturbation (untrained copy)           0.111
   FOXA1 (459 reference targets in the panel): GENIE3: 6/10 | Pearson: 4/10 | GRNBoost2: 5/10 | scGPT attention (released weights): 6/10 | scGPT perturbation (released weights): 6/10 | Geneformer attention (released weights): 6/10 | Geneformer perturbation (released weights): 10/10
   FOXA2 (654 reference targets in the panel): GENIE3: 6/10 | Pearson: 8/10 | GRNBoost2: 9/10 | scGPT attention (released weights): 5/10 | scGPT perturbation (released weights): 8/10 | Geneformer attention (released weights): 8/10 | Geneformer perturbation (released weights): 8/10
   CEBPA (0 reference targets in the panel): GENIE3: 0/10 | Pearson: 0/10 | GRNBoost2: 0/10 | scGPT attention (released weights): 0/10 | scGPT perturbation (released weights): 0/10 | Geneformer attention (released weights): 0/10 | Geneformer perturbation (released weights): 0/10
+
+7. HYBRID GNN (released-model embeddings + classical priors; leave-one-data-set-out per network)
+----------------------------------------------------------------------------------------------------
+AUROC over the 21 runs with a GNN result:
+                            method  mean  ci_low  ci_high  median  avg_rank
+                        GNN hybrid 0.734   0.674    0.791   0.770     2.476
+                       GNN fm only 0.739   0.682    0.794   0.768     2.619
+                GNN gnn graph only 0.731   0.673    0.787   0.775     2.952
+              GNN hybrid randomemb 0.711   0.651    0.765   0.741     3.619
+scGPT attention (released weights) 0.601   0.564    0.641   0.587     5.286
+                            GENIE3 0.580   0.547    0.617   0.563     6.048
+                    GNN prior only 0.563   0.528    0.603   0.540     6.190
+                           Pearson 0.558   0.529    0.592   0.534     6.810
+
+aupr_ratio:
+                            method  mean  ci_low  ci_high
+                       GNN fm only 5.213   3.499    7.115
+                        GNN hybrid 4.686   3.167    6.393
+                GNN gnn graph only 4.780   3.223    6.490
+              GNN hybrid randomemb 4.380   3.003    5.998
+                            GENIE3 2.078   1.470    2.832
+scGPT attention (released weights) 2.002   1.577    2.521
+                           Pearson 2.041   1.399    2.831
+                    GNN prior only 1.872   1.288    2.629
+
+epr:
+                            method  mean  ci_low  ci_high
+                       GNN fm only 6.383   4.488    8.259
+                GNN gnn graph only 6.167   4.368    7.961
+              GNN hybrid randomemb 5.684   4.046    7.395
+                        GNN hybrid 5.997   4.198    7.804
+                            GENIE3 2.903   2.045    3.937
+                           Pearson 2.850   1.917    3.962
+scGPT attention (released weights) 2.687   2.049    3.382
+                    GNN prior only 2.505   1.732    3.434
+
+auroc_pertf:
+                            method  mean  ci_low  ci_high
+                GNN gnn graph only 0.685   0.644    0.726
+                       GNN fm only 0.688   0.646    0.732
+                        GNN hybrid 0.679   0.631    0.725
+              GNN hybrid randomemb 0.645   0.605    0.690
+scGPT attention (released weights) 0.608   0.576    0.638
+                            GENIE3 0.564   0.541    0.588
+                    GNN prior only 0.546   0.520    0.573
+                           Pearson 0.523   0.507    0.540
+
+paired over runs (AUROC; two-sided Wilcoxon):
+metric          a                                  b  runs  mean_a  mean_b  mean_diff  wins  losses  effect_r     p
+ auroc GNN hybrid                     GNN prior only    21   0.734   0.563      0.171    19       2     0.974 0.000
+ auroc GNN hybrid               GNN hybrid randomemb    21   0.734   0.711      0.023    15       6     0.437 0.082
+ auroc GNN hybrid                        GNN fm only    21   0.734   0.739     -0.005    12       9    -0.030 0.919
+ auroc GNN hybrid                             GENIE3    21   0.734   0.580      0.154    20       1     0.974 0.000
+ auroc GNN hybrid scGPT attention (released weights)    21   0.734   0.601      0.133    18       3     0.922 0.000
+

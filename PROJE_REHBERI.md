@@ -389,9 +389,47 @@ kaldığı yerden devam eder.
   
   Mini model gömüleri aktarılabilir bilgi katmıyor.
 
-### 6.3 Hibrit GNN – gerçek veri
-Kod hazır ve testli (`scripts/run_official_gnn.py`). Çalıştırmak için skor matrisleri (Drive'da) ve GPU gerekiyor: Colab
-bölüm **7b**. Sonuçlar `results_official/hybrid/` klasörüne ve raporun 7. bölümüne yazılır. Bkz. Bölüm 11.3.
+### 6.3 Hibrit GNN – gerçek veri (21 koşu; lofgof'ta yok)
+Sonuçlar `results_official/hybrid/` klasöründe ve `REPORT_official.txt` dosyasının 7. bölümünde.
+
+**Protokol:** her ağ tipinde bir veri seti dışarıda bırakılır. Model 5 veri setiyle eğitilir, 6. veri seti erken
+durdurma için kullanılır, 7. veri seti puanlanır.
+
+| GNN varyantı | AUROC | TF içi AUROC |
+|---|---|---|
+| Hibrit (gömüler + grafik + klasik skorlar) | 0,734 | 0,679 |
+| Yalnız gömüler (`fm_only`) | 0,739 | 0,688 |
+| Gömüler + öncül grafik | 0,731 | 0,685 |
+| Hibrit, **eğitilmemiş** modellerin gömüleriyle | 0,711 | 0,645 |
+| Yalnız klasik skorlar (`prior_only`) | 0,563 | 0,546 |
+| *Karşılaştırma: scGPT attention / GENIE3 (aynı 21 koşu)* | *0,601 / 0,580* | *0,608 / 0,564* |
+
+**Eşleştirilmiş testler:**
+- hibrit – eğitilmemiş gömülü hibrit: +0,023, 15/21 galibiyet, **p = 0,08 (anlamlı değil)**;
+- hibrit – yalnız klasik: +0,171, p < 0,001.
+
+**Dikkat: 0,73'ü "daha iyi GRN çıkarımı" diye okumayın.** Dışarıda bırakılan veri setinin referans etiketlerinin
+birçoğu eğitim veri setlerinde de var:
+- Non-specific ChIP-seq ve STRING her tür için **tek bir ağdır**;
+- mHSC-E, mHSC-GM ve mHSC-L **aynı** ChIP-seq ağını kullanır (`grnfm/data/datasets.py` 170–172).
+
+Bu durumda gene özgü herhangi bir düğüm özelliği, eğitilmemiş modelin gömüsü bile, GNN'nin "hangi gen referansta
+merkez (hub)" bilgisini **ezberlemesine** yeter. Kanıtlar:
+1. Eğitilmemiş gömülerle bile 0,711 elde ediliyor.
+2. Kazanç, etiketlerin paylaşıldığı yerde büyük: mHSC ChIP-seq 0,80, STRING 0,82, Non-specific 0,74.
+3. Yalnızca tek veri setinde geçen dört hücre tipi ChIP-seq ağında (hESC, hHep, mDC, mESC) kazanç **yok**:
+
+   | Yöntem | AUROC |
+   |---|---|
+   | Hibrit | 0,53 |
+   | Eğitilmemiş gömülü hibrit | 0,49 |
+   | Yalnız klasik | 0,50 |
+   | scGPT attention | 0,54 |
+   | GENIE3 | 0,51 |
+
+**Desteklenen sonuç:** yayımlanmış modellerin gömüleri, eğitilmemiş gömülere göre anlamlı bir bilgi katmıyor (p = 0,08).
+Simülasyon kısmındaki sonuç da aynıydı (6.2). Aktarımın temiz testi için **gen-ayrık bölme** gerekir: dışarıda bırakılan
+veri setinin hedef genleri eğitimde hiç etiketlenmemiş olmalı. Bu, gelecek çalışma olarak not edildi.
 
 ---
 
@@ -427,6 +465,10 @@ bölüm **7b**. Sonuçlar `results_official/hybrid/` klasörüne ve raporun 7. b
    değiştirmediği için anahtara girmez (testli). `pert_batch_size` scGPT maskelerini değiştirdiği için 64'te sabit tutulur.
 10. **Hız.** Kod fp32 çalışır (TF32/autocast yok). G4 yaklaşık 10 kat T4 hızındadır. Hibrit GNN CPU'da yaklaşık 14 saat,
     GPU'da dakikalar sürer.
+11. **Denetimli modelde etiket sızıntısı.** "Veri setini dışarıda bırakmak", hücreleri ayırır ama **etiketleri ayırmaz**.
+    Referans ağ veri setleri arasında paylaşılıyorsa, model yeni hücrelerden bir şey çıkarmadan gen kimliğini ezberleyerek
+    yüksek skor alabilir. Bunun belirtisi, eğitilmemiş (bilgisiz) gömülerin de neredeyse aynı skoru almasıdır (6.3).
+    Gerçek bir genelleme testi için bölme etiket düzeyinde yapılmalıdır: gen-ayrık veya ağ-ayrık bölme.
 
 ---
 
@@ -440,7 +482,7 @@ bölüm **7b**. Sonuçlar `results_official/hybrid/` klasörüne ve raporun 7. b
 - Simülasyon kısmında modeller küçük ve ağlar 5–19 genlik. Sonuçlar gerçek modellere genellenemez.
 
 **Gelecek çalışmalar**
-- Hibrit GNN'yi gerçek veride çalıştırmak (Colab 7b).
+- Hibrit GNN'yi gen-ayrık bölmeyle yeniden değerlendirmek (bkz. 6.3 ve uzman notu 11).
 - TF + 1000 gen ayarı (`N_TOP = 1000`).
 - Katman bazında attention analizi.
 - Hücre tipine ince ayar (fine-tuning).
@@ -554,8 +596,8 @@ anlatabilmesi ve gerekirse geliştirmesi** gereken şeyi söyler. Her kişi kend
 | Testler | | `tests/test_hybrid_stats_viz.py`, `tests/test_official_adapters.py` (218–320) | |
 
 **Bilge'nin yapılacakları**
-- Colab bölüm 7b ile gerçek veride hibrit GNN'yi çalıştırmak ve rapordaki "HYBRID GNN" bölümünü yorumlamak. Hibrit,
-  `prior_only` ve rastgele gömü varyantlarını geçiyor mu?
+- Gerçek veride hibrit GNN sonuçlarını sunmak (6.3). Asıl karşılaştırma eğitilmemiş gömülü varyanttır (p = 0,08). Neden
+  0,73'ün etiket sızıntısından geldiğini anlatabilmek gerekir (uzman notu 11).
 - Friedman/Nemenyi ve Wilcoxon sonuçlarını sunmak.
 - `results_official/analysis/interactive_network_real.html` ile canlı demo yapmak.
 - Bilinen TF'leri (HNF4A, FOXA1, NANOG) ve STRING bulgusunu biyolojik olarak yorumlamak.
@@ -614,14 +656,13 @@ python run_all.py --stage analysis
    (kontroller), 5 (ayarlar), 6.1–6.7 (veri setleri), 7 (özet), 8 (analiz), 9 (zip indirme).
 4. Biten veri setleri `--skip-existing` ve önbellek sayesinde tekrar hesaplanmaz.
 
-### 11.3 Kalan tek adım: gerçek veride hibrit GNN
-Colab'da GPU çalışma zamanında şu bölümleri çalıştırın:
+### 11.3 Gerçek veride hibrit GNN (tamamlandı)
+GNN'yi yeniden çalıştırmak için Colab'da GPU çalışma zamanında şu bölümleri çalıştırın:
 1. Bölüm **1** (kod) ve bölüm **2** (Drive).
 2. Bölüm **7b** (GNN, yaklaşık 10–20 dakika).
 3. Bölüm **8** (analiz) ve bölüm **9** (zip indirme).
 
-İnen `results_official_small.zip` dosyasını proje klasörüne koyun. İçindeki `hybrid/` klasörü ve güncellenen
-`analysis/` klasörü projeye eklenir.
+İnen zip'teki `hybrid/` ve `analysis/` klasörleri `results_official/` içine konur.
 
 ---
 

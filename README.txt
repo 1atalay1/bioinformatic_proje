@@ -202,8 +202,23 @@ Every method is scored on the same panel and the same TF -> gene pairs.  Mean ov
      * Geneformer V1-10M shows no read-out that beats its untrained copy in AUROC.
      * Confound: on mHSC ChIP-seq the "TF expression only" null predictor reaches up to 0.742 (mHSC-GM): highly
        expressed TFs have many reference targets.  Within-TF AUROC removes this effect and is reported for that reason.
-     * Hybrid GNN on the real runs (scripts/run_official_gnn.py, notebook section 7b) needs the score matrices on Google
-       Drive and a GPU; its results go to results_official/hybrid/ and appear as section 7 of REPORT_official.txt.
+
+5R.5 Hybrid GNN on the real runs (results_official/hybrid/, section 7 of REPORT_official.txt; 21 runs, lofgof has none)
+     Leave-one-data-set-out per reference network: trained on 5 data sets, early stopping on a 6th, scores the 7th.
+     AUROC: hybrid 0.734 | embeddings only 0.739 | embeddings + prior graph 0.731 | hybrid with the embeddings of the
+     UNTRAINED models 0.711 | classical edge scores only 0.563   (same 21 runs: scGPT attention 0.601, GENIE3 0.580)
+     hybrid vs untrained-embedding hybrid  +0.023, 15/21 wins, p = 0.08;   hybrid vs classical-only  +0.171, p < 0.001
+     Do NOT read 0.73 as better GRN inference.  Many reference labels of the held-out data set are labelled in the
+     training data sets too: Non-specific ChIP-seq and STRING are one network per species, and mHSC-E/GM/L share one
+     ChIP-seq network.  Any gene-specific node feature - even an untrained model's embedding - then lets the GNN memorise
+     which genes are reference hubs.  Evidence:
+       - untrained embeddings reach 0.711;
+       - the gain is large where labels are shared (mHSC ChIP-seq 0.80, STRING 0.82, Non-specific 0.74);
+       - it is absent on the four cell-type ChIP-seq networks that occur in one data set only (hESC, hHep, mDC, mESC):
+         hybrid 0.53, untrained embeddings 0.49, classical only 0.50, scGPT attention 0.54, GENIE3 0.51.
+     Supported conclusion: the released embeddings add no significant information over untrained ones (p = 0.08), as on
+     the simulated data (5.7).  A clean test of transfer needs a gene-disjoint split (no target gene of the held-out
+     data set labelled in training).
 
 
 5. RESULTS, PART B - MINI MODELS ON SIMULATED DATA (key numbers; full tables in results/RESULTS.txt)
@@ -359,6 +374,8 @@ OTHER replicates (leave-replicate-out).
      read-out; attention averaged over all layers and heads (fixed a priori).
    * The node-level confound (highly expressed TFs have more reference targets) inflates AUROC on some runs; compare
      with the "TF expression only" null and with within-TF AUROC.
+   * Hybrid GNN: leave-one-data-set-out is not label-disjoint on the real data (shared networks, 5R.5); its absolute
+     AUROC is optimistic and only the comparison with the untrained-embedding control is interpreted.
    Part B (simulated data):
    * Mini models, simulated data (section 0, part B).  Real cells have thousands of genes, real pretraining corpora are
      ~10^7 cells, and real references (ChIP-seq, STRING) are noisy and incomplete; simulated data have a clean,
