@@ -208,30 +208,57 @@ tests are over the 7 data sets (mean of their runs; the smallest possible two-si
      * Geneformer V1-10M shows no read-out that beats its untrained copy in AUROC.
      * Confound: on mHSC ChIP-seq the "TF expression only" null predictor reaches up to 0.742 (mHSC-GM): highly
        expressed TFs have many reference targets.  Within-TF AUROC removes this effect and is reported for that reason.
+     * Supervised use (5R.5): a GNN on the released embeddings predicts edges between genes never labelled in
+       training better than on untrained embeddings (7/7 data sets), again mostly STRING-type; it does not
+       significantly beat the attention read-out.
 
 5R.5 Hybrid GNN on the real runs (results_official/hybrid/, section 7 of REPORT_official.txt; 21 runs, lofgof has none)
-     STATUS: the numbers below are from the FIRST run, without a gene split; they are superseded by the gene-disjoint
-     protocol described at the end of this section once notebook section 7b has been rerun.
-     First protocol: leave-one-data-set-out per network; trained on 5 data sets, early stopping on a 6th, scores the 7th.
-     AUROC: hybrid 0.734 | embeddings only 0.739 | embeddings + prior graph 0.731 | hybrid with the embeddings of the
-     UNTRAINED models 0.711 | classical edge scores only 0.563   (same 21 runs: scGPT attention 0.601, GENIE3 0.580)
-     hybrid vs untrained-embedding hybrid  +0.023, 5/7 data sets, p = 0.30;   hybrid vs classical-only  +0.171, 7/7, p = 0.016
-     Do NOT read 0.73 as better GRN inference.  Many reference labels of the held-out data set are labelled in the
-     training data sets too: Non-specific ChIP-seq and STRING are one network per species, and mHSC-E/GM/L share one
-     ChIP-seq network.  Any gene-specific node feature - even an untrained model's embedding - then lets the GNN memorise
-     which genes are reference hubs.  Evidence:
-       - untrained embeddings reach 0.711;
-       - the gain is large where labels are shared (mHSC ChIP-seq 0.80, STRING 0.82, Non-specific 0.74);
-       - it is absent on the four cell-type ChIP-seq networks that occur in one data set only (hESC, hHep, mDC, mESC):
-         hybrid 0.53, untrained embeddings 0.49, classical only 0.50, scGPT attention 0.54, GENIE3 0.51.
-     The only supported conclusion of that run: the released embeddings add no significant information over untrained
-     ones (p = 0.30 over the data sets), as on the simulated data (5.7).
-     FIX - gene-disjoint protocol (scripts/run_official_gnn.py, default --gene-folds 3): genes are split into 3 folds by
-     their human symbol (mouse genes via the MGI orthologs, so one gene has one fold everywhere).  For fold k the model
-     is trained and early-stopped only on pairs whose regulator AND target lie outside fold k and scores the held-out
-     data set's pairs whose regulator AND target lie in fold k, so no scored gene was ever labelled in training.  GENIE3,
-     scGPT attention, Pearson and the TF-expression null are scored on exactly these pairs ('[GNN test pairs]'), and
-     each run records the share of its reference edges that are reference edges of another data set (shared_pos_frac).
+     Protocol (scripts/run_official_gnn.py, --gene-folds 3): leave-one-data-set-out per network (trained on 5 data
+     sets, early stopping on a 6th, scores the 7th) AND gene-disjoint: genes are split into 3 folds by their human
+     symbol (mouse genes via the MGI orthologs, so one gene has one fold everywhere).  For fold k the model is trained
+     and early-stopped only on pairs whose regulator AND target lie outside fold k and scores the held-out data set's
+     pairs whose regulator AND target lie in fold k, so no scored gene was ever labelled in training.  GENIE3, scGPT
+     attention, Pearson and the TF-expression null are scored on exactly these pairs ('[GNN test pairs]', about 1/3
+     of all pairs).  41% of a held-out data set's reference edges are also reference edges of another data set
+     (shared_pos_frac, 3-83%) - the labels the first run could memorise.
+
+     Mean over the 21 runs [95% CI, data sets resampled]      AUROC               | within-TF AUROC | EPR
+       hybrid (embeddings + prior graph + classical scores)  0.611 [0.581-0.641] | 0.629           | 3.83
+       embeddings only (fm_only)                             0.615 [0.580-0.650] | 0.626           | 3.66
+       embeddings + prior graph                              0.619 [0.580-0.656] | 0.631           | 3.82
+       hybrid with the UNTRAINED models' embeddings          0.553 [0.536-0.571] | 0.547           | 1.98
+       classical edge scores only (prior_only)               0.555 [0.529-0.588] | 0.550           | 2.23
+       scGPT attention        [GNN test pairs]               0.595 [0.566-0.631] | 0.613           | 2.62
+       GENIE3                 [GNN test pairs]               0.575 [0.548-0.606] | 0.562           | 2.84
+       TF expression only     [GNN test pairs]               0.556 [0.516-0.598] | 0.500           | 1.07
+
+     Paired over the 7 data sets (AUROC unless stated):
+       hybrid vs untrained-embedding hybrid    +0.057, 7/7, p = 0.016   (within-TF +0.082, 7/7, p = 0.016)
+       hybrid vs GENIE3 (same pairs)           +0.035, 6/7, p = 0.031   (EPR 3.83 vs 2.84, 7/7, p = 0.016)
+       hybrid vs scGPT attention (same pairs)  +0.015, 5/7, p = 0.30    (EPR 3.83 vs 2.62, 6/7, p = 0.078)
+       hybrid vs embeddings only               -0.004, 3/7, p = 0.81    -> the classical scores add nothing
+     By network (AUROC: hybrid | untrained-embedding hybrid | scGPT attention | GENIE3, same pairs):
+       cell-type ChIP-seq   0.508 | 0.504 | 0.543 | 0.515   (TF-expression null 0.554) - no gain
+       Non-specific         0.605 | 0.564 | 0.558 | 0.567
+       STRING               0.719 | 0.592 | 0.684 | 0.644   (hybrid vs GENIE3 7/7, p = 0.016; vs scGPT attention 6/7,
+                                                              p = 0.16)
+     Reading:
+       * The fix worked: the untrained-embedding hybrid fell from 0.711 (first run) to 0.553, the level of the
+         classical scores alone - gene identities can no longer be memorised.
+       * The RELEASED embeddings carry information that transfers to genes never labelled in training: +0.06 AUROC
+         over the untrained embeddings on 7/7 data sets (unlike the mini models on simulated data, 5.7).  As for the
+         attention read-out (5R.4) it is STRING-type (co-function) knowledge; on cell-type ChIP-seq nothing beats the
+         TF-expression null.
+       * Within-target AUROC (ranking the regulators of one target) gains less: hybrid vs untrained-embedding hybrid
+         +0.022, 5/7, p = 0.16.  Part of the gain may be gene-level ("which genes have many partners") rather than
+         pair-specific.
+       * The supervised GNN is better than GENIE3 on the same pairs and has a denser top list (EPR), but it does not
+         significantly beat the plain scGPT attention read-out, which needs no labels.
+     First run (superseded, kept for the record): without the gene split the hybrid reached 0.734 and the untrained-
+     embedding hybrid 0.711 (classical scores only 0.563).  Non-specific ChIP-seq and STRING are one network per
+     species and mHSC-E/GM/L share one ChIP-seq network, so any gene-specific node feature - even an untrained model's
+     embedding - let the GNN memorise which genes are reference hubs; the gain was absent on the four cell-type
+     ChIP-seq networks that occur in one data set only (hESC, hHep, mDC, mESC).
      tests/test_official_adapters.py::test_gene_disjoint_gnn_does_not_memorise_shared_labels reproduces the effect:
      shared network + embeddings that only identify the gene -> AUROC 0.92 without the split, ~0.45-0.50 with it.
 
@@ -353,7 +380,7 @@ OTHER replicates (leave-replicate-out).
       (all networks of a data set at once: --networks ChIP-seq Non-specific-ChIP-seq STRING --skip-existing; the
        models run once per data set - same genes and cells - and every finished step is cached in
        results_official/cache/, so an interrupted run resumes; the notebook has one cell per data set)
-   3. python scripts/run_official_gnn.py --results results_official          (optional, GPU: 30-60 min; CPU: days)
+   3. python scripts/run_official_gnn.py --results results_official          (optional, GPU: ~20 min on G4; CPU: days)
          hybrid GNN with the released-model embeddings, leave-one-data-set-out per network type and gene-disjoint
          (3 folds by human symbol), ablations, the untrained-embedding control and the references on the same pairs
          -> results_official/hybrid/<run>_metrics.csv
@@ -392,6 +419,7 @@ OTHER replicates (leave-replicate-out).
      with the "TF expression only" null and with within-TF AUROC.
    * Hybrid GNN: leave-one-data-set-out alone is not label-disjoint on the real data (shared networks, 5R.5), hence the
      gene-disjoint protocol; it scores about 1/3 of the pairs (same-fold pairs) and never transfers to unseen networks.
+     Its gain over untrained embeddings is clear within TFs but not significant within targets (5R.5).
    * Only 7 independent data sets: the strongest possible paired result is 7/7 (p = 0.016), and small effects cannot be
      resolved.
    Part B (simulated data):

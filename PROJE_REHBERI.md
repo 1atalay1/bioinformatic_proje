@@ -46,7 +46,8 @@ En önemli kontrol, aynı modelin **eğitilmemiş (rastgele ağırlıklı) kopya
 - Sinyal en güçlü olarak STRING ağında, en zayıf olarak hücre tipine özgü ChIP-seq ağında görülüyor.
 
 Ayrıca kontrollü bir **simülasyon** kısmı ve bir **hibrit GNN** (model gömüleri ile klasik yöntemleri birleştiren grafik
-sinir ağı) var.
+sinir ağı) var. GNN, scGPT gömüleriyle eğitimde hiç görmediği genler arasındaki kenarları eğitilmemiş gömülerden daha
+iyi tahmin ediyor (7 veri setinin 7'sinde), ama basit attention okumasını anlamlı olarak geçmiyor.
 
 ---
 
@@ -408,60 +409,70 @@ de aynı; yalnızca Geneformer EPR iddiası düştü.
 ### 6.3 Hibrit GNN – gerçek veri (21 koşu; lofgof'ta yok)
 Sonuçlar `results_official/hybrid/` klasöründe ve `REPORT_official.txt` dosyasının 7. bölümünde.
 
-> **Durum:** aşağıdaki sayılar **ilk koşudan** geliyor; o koşuda gen ayrımı yoktu. Etiket sızıntısı yüzünden bu sayılar
-> geçersiz sayılmalı. Kod gen-ayrık protokole göre düzeltildi (aşağıda "Düzeltme"). Colab bölüm 7b yeniden
-> çalıştırılınca bu bölüm yeni sayılarla güncellenecek.
-
-**İlk protokol:** her ağ tipinde bir veri seti dışarıda bırakılır. Model 5 veri setiyle eğitilir, 6. veri seti erken
-durdurma için kullanılır, 7. veri seti puanlanır.
-
-| GNN varyantı | AUROC | TF içi AUROC |
-|---|---|---|
-| Hibrit (gömüler + grafik + klasik skorlar) | 0,734 | 0,679 |
-| Yalnız gömüler (`fm_only`) | 0,739 | 0,688 |
-| Gömüler + öncül grafik | 0,731 | 0,685 |
-| Hibrit, **eğitilmemiş** modellerin gömüleriyle | 0,711 | 0,645 |
-| Yalnız klasik skorlar (`prior_only`) | 0,563 | 0,546 |
-| *Karşılaştırma: scGPT attention / GENIE3 (aynı 21 koşu)* | *0,601 / 0,580* | *0,608 / 0,564* |
-
-**Eşleştirilmiş testler:**
-- hibrit – eğitilmemiş gömülü hibrit: +0,023, 7 veri setinin 5'inde, **p = 0,30 (anlamlı değil)**;
-- hibrit – yalnız klasik: +0,171, 7/7, p = 0,016.
-
-**Dikkat: 0,73'ü "daha iyi GRN çıkarımı" diye okumayın.** Dışarıda bırakılan veri setinin referans etiketlerinin
-birçoğu eğitim veri setlerinde de var:
-- Non-specific ChIP-seq ve STRING her tür için **tek bir ağdır**;
-- mHSC-E, mHSC-GM ve mHSC-L **aynı** ChIP-seq ağını kullanır (`grnfm/data/datasets.py` 170–172).
-
-Bu durumda gene özgü herhangi bir düğüm özelliği, eğitilmemiş modelin gömüsü bile, GNN'nin "hangi gen referansta
-merkez (hub)" bilgisini **ezberlemesine** yeter. Kanıtlar:
-1. Eğitilmemiş gömülerle bile 0,711 elde ediliyor.
-2. Kazanç, etiketlerin paylaşıldığı yerde büyük: mHSC ChIP-seq 0,80, STRING 0,82, Non-specific 0,74.
-3. Yalnızca tek veri setinde geçen dört hücre tipi ChIP-seq ağında (hESC, hHep, mDC, mESC) kazanç **yok**:
-
-   | Yöntem | AUROC |
-   |---|---|
-   | Hibrit | 0,53 |
-   | Eğitilmemiş gömülü hibrit | 0,49 |
-   | Yalnız klasik | 0,50 |
-   | scGPT attention | 0,54 |
-   | GENIE3 | 0,51 |
-
-İlk koşudan çıkarılabilecek tek sonuç: yayımlanmış modellerin gömüleri, eğitilmemiş gömülere göre anlamlı bir bilgi
-katmıyor (p = 0,30). Simülasyon kısmındaki sonuç da aynıydı (6.2).
-
-**Düzeltme: gen-ayrık protokol** (`scripts/run_official_gnn.py`, varsayılan `--gene-folds 3`)
-1. Her gen, insan sembolüne göre 3 kattan birine atanır. Fare genleri MGI ortologlarıyla insan sembolüne çevrilir; böylece
-   bir gen her veri setinde ve her iki türde aynı kattadır.
-2. k. kat için model yalnızca düzenleyicisi **ve** hedefi k. katın **dışında** olan çiftlerle eğitilir; erken durdurma da
+**Protokol** (`scripts/run_official_gnn.py`, varsayılan `--gene-folds 3`):
+1. Her ağ tipinde bir veri seti dışarıda bırakılır. Model 5 veri setiyle eğitilir, 6. veri seti erken durdurma için
+   kullanılır, 7. veri seti puanlanır.
+2. Ayrıca bölme **gen-ayrıktır**. Her gen, insan sembolüne göre 3 kattan birine atanır. Fare genleri MGI ortologlarıyla
+   insan sembolüne çevrilir; böylece bir gen her veri setinde ve her iki türde aynı kattadır.
+3. k. kat için model yalnızca düzenleyicisi **ve** hedefi k. katın **dışında** olan çiftlerle eğitilir; erken durdurma da
    bu çiftlerle yapılır.
-3. Dışarıda bırakılan veri setinde, düzenleyicisi ve hedefi k. katta olan çiftler puanlanır. Böylece puanlanan hiçbir
+4. Dışarıda bırakılan veri setinde, düzenleyicisi ve hedefi k. katta olan çiftler puanlanır. Böylece puanlanan hiçbir
    genin etiketi eğitimde görülmez.
-4. Puanlanan çiftler, aynı kattaki çiftlerdir (tüm çiftlerin yaklaşık 1/3'ü). GENIE3, scGPT attention, Pearson ve
-   TF-ifadesi null'ı **aynı çiftler** üzerinde puanlanır; raporda "[GNN test pairs]" olarak geçer. Karşılaştırma bu
-   yüzden birebir adildir.
-5. Her koşu için, dışarıda bırakılan veri setinin referans kenarlarından kaçının başka bir veri setinde de referans
-   kenarı olduğu yazılır (`shared_pos_frac`). Bu oran, sızıntının büyüklüğünü sayıyla gösterir.
+5. Puanlanan çiftler tüm çiftlerin yaklaşık 1/3'üdür. GENIE3, scGPT attention, Pearson ve TF-ifadesi null'ı **aynı
+   çiftler** üzerinde puanlanır; raporda "[GNN test pairs]" olarak geçer. Karşılaştırma bu yüzden birebir adildir.
+6. Dışarıda bırakılan veri setinin referans kenarlarının ortalama **%41'i** başka bir veri setinde de referans kenarıdır
+   (`shared_pos_frac`, %3–%83). İlk koşunun ezberleyebildiği etiketler bunlardı.
+
+**Sonuçlar** (21 koşu ortalaması; GA veri setlerini yeniden örnekler):
+
+| Yöntem | AUROC [%95 GA] | TF içi AUROC | EPR |
+|---|---|---|---|
+| Hibrit (gömüler + grafik + klasik skorlar) | 0,611 [0,581–0,641] | 0,629 | 3,83 |
+| Yalnız gömüler (`fm_only`) | 0,615 | 0,626 | 3,66 |
+| Gömüler + öncül grafik | **0,619** | **0,631** | 3,82 |
+| Hibrit, **eğitilmemiş** modellerin gömüleriyle | 0,553 | 0,547 | 1,98 |
+| Yalnız klasik skorlar (`prior_only`) | 0,555 | 0,550 | 2,23 |
+| *scGPT attention (aynı çiftler)* | *0,595* | *0,613* | *2,62* |
+| *GENIE3 (aynı çiftler)* | *0,575* | *0,562* | *2,84* |
+| *Yalnız TF ifadesi, null (aynı çiftler)* | *0,556* | *0,500* | *1,07* |
+
+**Eşleştirilmiş testler (7 veri seti, AUROC):**
+
+| Karşılaştırma | Fark | Veri seti galibiyeti | p | Yorum |
+|---|---|---|---|---|
+| Hibrit – eğitilmemiş gömülü hibrit | +0,057 | 7/7 | 0,016 | **Gerçek gömüler bilgi taşıyor** (TF içi +0,082, 7/7, p = 0,016) |
+| Hibrit – GENIE3 (aynı çiftler) | +0,035 | 6/7 | 0,031 | Daha iyi (EPR 3,83 / 2,84, 7/7, p = 0,016) |
+| Hibrit – scGPT attention (aynı çiftler) | +0,015 | 5/7 | 0,30 | **Anlamlı fark yok** (EPR 6/7, p = 0,078) |
+| Hibrit – yalnız gömüler | −0,004 | 3/7 | 0,81 | Klasik skorlar bir şey katmıyor |
+
+**Ağa göre (AUROC, aynı çiftler):**
+
+| Ağ | Hibrit | Eğitilmemiş gömülü hibrit | scGPT attention | GENIE3 |
+|---|---|---|---|---|
+| Hücre tipi ChIP-seq | 0,508 | 0,504 | 0,543 | 0,515 |
+| Non-specific ChIP-seq | 0,605 | 0,564 | 0,558 | 0,567 |
+| **STRING** | **0,719** | 0,592 | 0,684 | 0,644 |
+
+STRING'de hibrit GENIE3'ü 7/7 veri setinde geçiyor (p = 0,016), scGPT attention'ı 6/7'de (p = 0,16). Hücre tipi
+ChIP-seq'te hiçbir yöntem TF-ifadesi null'ını (0,554) geçmiyor.
+
+**Yorum**
+1. **Düzeltme işe yaradı.** Eğitilmemiş gömülü hibrit ilk koşudaki 0,711'den 0,553'e düştü; bu, yalnız klasik skorların
+   seviyesi. Yani GNN artık gen kimliğini ezberleyemiyor.
+2. **Yayımlanmış gömüler, eğitimde hiç etiketi görülmemiş genlere aktarılabilen bilgi taşıyor:** eğitilmemiş gömülere göre
+   +0,06 AUROC, 7 veri setinin 7'sinde. Simülasyondaki mini modellerde bu yoktu (6.2).
+3. Bu bilgi de attention'daki gibi çoğunlukla **STRING türü** (birlikte işlev) bilgisi. Hücre tipine özgü bağlanmada kazanç
+   yok.
+4. **Dikkat:** hedef içi AUROC'ta (bir hedefin düzenleyicilerini sıralamak) kazanç daha küçük ve anlamlı değil (+0,022, 5/7,
+   p = 0,16). Kazancın bir kısmı çifte özgü değil, gen düzeyinde ("hangi genlerin çok ortağı var") olabilir.
+5. Denetimli GNN, aynı çiftlerde GENIE3'ten iyi ve listesinin tepesi daha isabetli. Ama etiket gerektirmeyen basit scGPT
+   attention okumasını **anlamlı olarak geçemiyor**.
+
+**İlk koşu (geçersiz, kayıt için):** gen ayrımı yoktu. Hibrit 0,734, eğitilmemiş gömülü hibrit 0,711, yalnız klasik 0,563
+aldı. Non-specific ChIP-seq ve STRING her tür için tek bir ağdır; mHSC-E, mHSC-GM ve mHSC-L aynı ChIP-seq ağını kullanır
+(`grnfm/data/datasets.py` 170–172). Bu yüzden gene özgü herhangi bir düğüm özelliği, eğitilmemiş modelin gömüsü bile,
+GNN'nin "hangi gen referansta merkez (hub)" bilgisini ezberlemesine yetti. Yalnızca tek veri setinde geçen dört hücre
+tipi ChIP-seq ağında (hESC, hHep, mDC, mESC) kazanç yoktu.
 
 **Testle kanıt** (`tests/test_official_adapters.py::test_gene_disjoint_gnn_does_not_memorise_shared_labels`): veri
 setleri tek bir ağı paylaşıyor ve gömüler yalnızca gen kimliğini taşıyor (hiç bilgi yok).
@@ -506,7 +517,7 @@ setleri tek bir ağı paylaşıyor ve gömüler yalnızca gen kimliğini taşıy
     Referans ağ veri setleri arasında paylaşılıyorsa, model yeni hücrelerden bir şey çıkarmadan gen kimliğini ezberleyerek
     yüksek skor alabilir. Bunun belirtisi, eğitilmemiş (bilgisiz) gömülerin de neredeyse aynı skoru almasıdır (6.3).
     Gerçek bir genelleme testi için bölme etiket düzeyinde yapılmalıdır. GNN artık gen-ayrık bölmeyle değerlendiriliyor
-    (6.3).
+    (6.3): eğitilmemiş gömülü hibrit 0,711'den 0,553'e düştü, yani ezber ortadan kalktı.
 12. **Sahte tekrar (pseudo-replication).** 22 koşu yalnızca 7 veri setinden gelir: bir veri setinin 3 ağı aynı hücreleri
     ve aynı model skorlarını kullanır. Koşuları bağımsız sayan bir test örneklem büyüklüğünü şişirir ve p değerlerini
     küçültür. Bu yüzden testler veri setleri üzerinden yapılır ve GA'lar veri setlerini bütün olarak yeniden örnekler
@@ -529,6 +540,7 @@ setleri tek bir ağı paylaşıyor ve gömüler yalnızca gen kimliğini taşıy
 
 **Gelecek çalışmalar**
 - GNN'yi ağ-ayrık bölmeyle de denemek: eğitimde başka tür ağ, testte başka tür ağ.
+- GNN kazancının çifte özgü mü, gen düzeyinde mi olduğunu ayırmak (ör. hedef derecesine dayalı bir null ile).
 - TF + 1000 gen ayarı (`N_TOP = 1000`).
 - Katman bazında attention analizi.
 - Hücre tipine ince ayar (fine-tuning).
@@ -626,7 +638,7 @@ anlatabilmesi ve gerekirse geliştirmesi** gereken şeyi söyler. Her kişi kend
 | | 125–183 | `graph_to` (GPU), `select_pairs` (130–137: gen katlarına göre çift seçimi), `train_link_model` (erken durdurma), `predict_matrix`, `leave_family_out` | |
 | `scripts/run_official_gnn.py` | 1–48 | Açıklama: neden gen-ayrık protokol (etiket sızıntısı) | Sunumda anlatmalı |
 | | 57–106 | Sabitler, `load_run`, `gene_keys` ve `gene_folds` (insan sembolüne göre gen katları), `positive_pairs` (paylaşılan etiket oranı), `build_graph` | Gerçek veride GNN girdileri |
-| | 108–197 | Veri seti dışarıda bırakma × gen katları, 5 varyant, aynı çiftlerde referans yöntemler (`@gnn_pairs`), metrik yazımı | **Colab 7b'yi yeniden çalıştırıp sonucu yorumlamak** |
+| | 108–197 | Veri seti dışarıda bırakma × gen katları, 5 varyant, aynı çiftlerde referans yöntemler (`@gnn_pairs`), metrik yazımı | **Gen-ayrık sonuçları yorumlamak (6.3)** |
 | `grnfm/pipeline.py` | 308–370 | Simüle veride GNN (`_build_graph`, `_hybrid_task`, `stage_hybrid`) | |
 | `grnfm/analysis/stats.py` | 21–51 | `score_matrix`, `average_ranks`, `friedman`, `nemenyi_cd` | Bölüm 1.10'u sunar |
 | | 54–102 | `pairwise_wilcoxon` (Holm), `vs_random` | |
@@ -646,7 +658,8 @@ anlatabilmesi ve gerekirse geliştirmesi** gereken şeyi söyler. Her kişi kend
 - Gerçek veride hibrit GNN'yi sunmak (6.3):
   - ilk koşunun 0,73'ünün neden etiket sızıntısından geldiğini (uzman notu 11);
   - gen-ayrık protokolün bunu nasıl önlediğini ve bunu gösteren testi;
-  - yeni sonuçlarda hibritin, eğitilmemiş gömülü varyantı ve aynı çiftlerdeki GENIE3'ü geçip geçmediğini.
+  - yeni sonuçları: hibrit eğitilmemiş gömülü varyantı (7/7) ve aynı çiftlerdeki GENIE3'ü (6/7) geçiyor, scGPT
+    attention'ı anlamlı olarak geçmiyor; kazanç STRING'de, hedef içi AUROC'ta anlamlı değil.
 - Friedman/Nemenyi ve Wilcoxon sonuçlarını sunmak.
 - `results_official/analysis/interactive_network_real.html` ile canlı demo yapmak.
 - Bilinen TF'leri (HNF4A, FOXA1, NANOG) ve STRING bulgusunu biyolojik olarak yorumlamak.
@@ -705,10 +718,10 @@ python run_all.py --stage analysis
    (kontroller), 5 (ayarlar), 6.1–6.7 (veri setleri), 7 (özet), 8 (analiz), 9 (zip indirme).
 4. Biten veri setleri `--skip-existing` ve önbellek sayesinde tekrar hesaplanmaz.
 
-### 11.3 Gerçek veride hibrit GNN (gen-ayrık protokolle yeniden çalıştırılacak)
+### 11.3 Gerçek veride hibrit GNN (gen-ayrık protokol; sonuçlar 6.3'te)
 Colab'da GPU çalışma zamanında şu bölümleri çalıştırın:
 1. Bölüm **1** (kod) ve bölüm **2** (Drive).
-2. Bölüm **7b** (GNN; G4'te yaklaşık 30–60 dakika, eski sonuçların yerine yazar).
+2. Bölüm **7b** (GNN; G4'te yaklaşık 20 dakika, eski sonuçların yerine yazar).
 3. Bölüm **8** (analiz) ve bölüm **9** (zip indirme).
 
 İnen zip'teki `hybrid/` ve `analysis/` klasörleri `results_official/` içine konur.
@@ -750,6 +763,10 @@ Colab'da GPU çalışma zamanında şu bölümleri çalıştırın:
   Uzman notu 4'teki üç hipotez. Ayrıca eğitilmemiş kopyası da benzer skor alıyor, yani mevcut sinyal mimariden geliyor.
 - **"Fare verisini insan modeline vermek doğru mu?"**
   1:1 ortologlar kullanıldı. Fare koşuları daha düşük değil, daha yüksek çıktı.
+- **"GNN ilk koşuda 0,73 almıştı, neden şimdi 0,61?"**
+  İlk koşuda etiket sızıntısı vardı: aynı referans ağ birden çok veri setinde geçiyordu ve GNN gen kimliğini ezberledi
+  (eğitilmemiş gömülerle bile 0,71). Gen-ayrık protokolde puanlanan genlerin etiketi eğitimde hiç görülmüyor; 0,61
+  dürüst sayıdır ve eğitilmemiş gömüleri yine 7/7 geçiyor (6.3, uzman notu 11).
 - **"Sonuçlar tekrar üretilebilir mi?"**
   Evet:
   - tohumlar sabit;
