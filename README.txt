@@ -94,7 +94,7 @@ Controls that make the claims interpretable (this is the heart of the design):
  scripts/run_official_gnn.py   hybrid GNN on the real runs (released-model embeddings + classical priors)
  scripts/analyze_official.py   tables, tests, figures and network explorer from the real-model runs
  notebooks/colab_real_models.ipynb   runs the released models on all real data sets on a Colab GPU
- app/demo_app.py               demo web app (Streamlit): results, network explorer, hybrid GNN, simulation, live run
+ app/demo_app.py               demo web app (Streamlit): results on real data, predicted networks, live run
  app/live_run.py               the app's live run: trains a scGPT-mini on one simulated data set and scores it
  deliverables/                 term report (CENG461_Report.pdf / .docx) and slides (CENG461_Slides.pdf)
  tests/                        40 unit / integration tests (pytest)
@@ -119,11 +119,14 @@ Open results/interactive_network.html in a browser for the interactive network e
 Demo web app (live class demo; reads the shipped results, no GPU or internet needed):
    pip install -r requirements.txt                 # includes streamlit
    streamlit run app/demo_app.py                   # opens http://localhost:8501
-Pages: Overview | Real-data results (16 methods, released vs untrained, per data set and network) | Network
-explorer (top edges, well-known TFs, full HTML explorer) | Hybrid GNN | Simulation (Part B) | Live run.  The live run
-trains a scGPT-mini from scratch on a simulated data set (default HSC_r0_c1000, 1000 steps) and scores its attention
-and knock-out read-outs against its untrained copy, Pearson, Spearman and GENIE3: about 1.5 min on a laptop CPU
-(GENIE3 ~15 s, training ~70 s).  Command-line version of the same run: python app/live_run.py HSC_r0_c1000
+Three pages: (1) Results on real data - the 16 methods by AUROC or early precision and the paired tests of the
+released models against their untrained copies and GENIE3; (2) Predicted networks - the top edges of a method on a real
+data set, reference edges marked, with the well-known TFs; (3) Live run - trains a scGPT-mini from scratch on a
+simulated data set (default HSC_r0_c1000, 1000 steps) and scores its attention and knock-out read-outs against its
+untrained copy, Pearson, Spearman and GENIE3: about 1.5 min on a laptop CPU.  Expected AUROC on HSC with 1000 steps:
+trained knock-out 0.741, GENIE3 0.731, trained attention 0.639, untrained copies 0.546 / 0.486.  Fewer steps are not
+enough (300 steps: the model scores below its untrained copy).  Same run on the command line:
+python app/live_run.py HSC_r0_c1000 1000
 (SERGIO's clean DS1/DS2 files are only needed to REGENERATE the SERGIO data sets: git clone
  https://github.com/PayamDiba/SERGIO and set SERGIO_DATA=<clone>/data_sets.  The generated data sets are shipped.)
 

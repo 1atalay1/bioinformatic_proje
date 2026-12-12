@@ -648,8 +648,8 @@ anlatabilmesi ve gerekirse geliştirmesi** gereken şeyi söyler. Her kişi kend
 | | 104–134 | `build_explorer` | |
 | `grnfm/analysis/figures.py` | 46–239 | Özet çubuklar, ısı haritası, CD diyagramı (100–143), taramalar, taksonomi | Şekilleri açıklamalı |
 | `grnfm/analysis/naming.py` | 5–65 | Yöntem adları ve renk grupları | |
-| `app/demo_app.py` | tümü | Demo web uygulaması (6 sayfa) | **Canlı demo** |
-| `app/live_run.py` | tümü | Canlı koşu: scGPT-mini eğitimi ve puanlama | Demo sırasında çalıştırmak |
+| `app/demo_app.py` | 86–228 | Demo uygulamasının üç sayfası: sonuçlar (86–122), ağlar (126–164), canlı koşu (167–228) | **Canlı demo** |
+| `app/live_run.py` | 64–116 | Canlı koşunun beş adımı (`run_live`) | Demo sırasında çalıştırmak |
 | `grnfm/analysis/report.py` | 28–305 | `RESULTS.txt` bölümleri (41, 91, 123, 189, 215, 233, 293) | Kısım B raporu |
 | `scripts/analyze_official.py` | 39–47 | Okumalar, kontroller, null'lar, GNN yöntemleri, bilinen TF'ler | |
 | | 50–182 | `_data_set`, `by_data_set` (veri seti ortalaması), metrik yükleme, `paired` (veri seti ve koşu düzeyinde test), `vs_random_by_data_set`, şekil, top-edges, bilinen TF satırları | |
@@ -663,7 +663,7 @@ anlatabilmesi ve gerekirse geliştirmesi** gereken şeyi söyler. Her kişi kend
   - yeni sonuçları: hibrit eğitilmemiş gömülü varyantı (7/7) ve aynı çiftlerdeki GENIE3'ü (6/7) geçiyor, scGPT
     attention'ı anlamlı olarak geçmiyor; kazanç STRING'de, hedef içi AUROC'ta anlamlı değil.
 - Friedman/Nemenyi ve Wilcoxon sonuçlarını sunmak.
-- `streamlit run app/demo_app.py` ile canlı demo yapmak (Network explorer ve Live run sayfaları).
+- `streamlit run app/demo_app.py` ile canlı demoyu anlatmak (üç sayfa).
 - Bilinen TF'leri (HNF4A, FOXA1, NANOG) ve STRING bulgusunu biyolojik olarak yorumlamak.
 
 ### 9.4 Ortak dosyalar
@@ -719,11 +719,12 @@ python run_all.py --stage analysis
 streamlit run app/demo_app.py
 ```
 - Tarayıcıda `http://localhost:8501` açılır. GPU ve internet gerekmez; kayıtlı sonuçları okur.
-- Sayfalar: Overview, Real-data results, Network explorer, Hybrid GNN, Simulation (Part B), Live run.
-- **Live run**: seçilen simüle veri setinde (varsayılan HSC_r0_c1000) scGPT-mini'yi sıfırdan eğitir; attention ve
+- Üç sayfa: (1) gerçek veride sonuçlar, (2) tahmin edilen ağlar, (3) canlı koşu.
+- **Canlı koşu**: seçilen simüle veri setinde (varsayılan HSC_r0_c1000) scGPT-mini'yi sıfırdan eğitir; attention ve
   knock-out skorlarını eğitilmemiş kopya, Pearson, Spearman ve GENIE3 ile aynı çiftlerde karşılaştırır.
-  Dizüstü CPU'da yaklaşık 1,5 dakika sürer (GENIE3 ~15 sn, eğitim ~70 sn). Sunumdan önce bir kez çalıştırın.
-- Komut satırından aynı koşu: `python app/live_run.py HSC_r0_c1000`.
+  Dizüstü CPU'da yaklaşık 1,5 dakika sürer. Eğitim adımını 1000'in altına indirmeyin: 300 adımda model henüz öğrenmemiştir.
+- Komut satırından aynı koşu: `python app/live_run.py HSC_r0_c1000 1000`.
+- Sunumda ne gösterileceği ve beklenen değerler: ekip görev raporundaki "Canlı demo rehberi".
 
 ### 11.2 Gerçek modeller (Colab GPU)
 1. `notebooks/colab_real_models.ipynb` dosyasını Colab'a yükleyin. GPU çalışma zamanı seçin; G4 yaklaşık 10 kat T4 hızında.
@@ -745,24 +746,22 @@ Colab'da GPU çalışma zamanında şu bölümleri çalıştırın:
 
 ## 12. Sunum önerisi ve olası jüri soruları
 
-**Slayt akışı (yaklaşık 12–15 slayt)**
+**Slayt akışı (12 slayt, `deliverables/CENG461_Slides.pdf`; her slaytın konuşmacı notunda sunan kişi yazar)**
 
 | Slayt | Konu | Sunan |
 |---|---|---|
-| 1 | Başlık, soru | – |
-| 2 | GRN nedir, neden zor | Osman |
-| 3 | Temel modeller (scGPT ve Geneformer, girdi biçimleri) | Emir |
-| 4 | İki okuma yolu: attention ve perturbasyon (şekil) | Emir |
-| 5 | Tasarım: kontroller (eğitilmemiş kopya, null'lar, ortak panel) | Hepsi |
-| 6 | Veri setleri ve referans ağlar | Osman |
-| 7 | Metrikler | Osman |
-| 8 | Ana sonuç tablosu ve CD diyagramı (`real_cd_auroc.png`) | Bilge |
-| 9 | Gerçek ağırlık – eğitilmemiş kopya (`real_released_vs_untrained_auroc.png`) | Emir |
-| 10 | Ağ ve tür kırılımı, STRING bulgusu | Bilge |
-| 11 | Bilinen TF'ler ve canlı interaktif ağ demosu | Bilge |
-| 12 | Hibrit GNN | Bilge |
-| 13 | Simülasyon kısmı: kontrollü koşullarda ne oluyor | Emir / Osman |
-| 14 | Sınırlamalar, sonuç | Hepsi |
+| 1 | Başlık: scGPT ve Geneformer gen düzenlemesini öğreniyor mu? | Osman |
+| 2 | GRN nedir, neden zor; klasik yöntemler | Osman |
+| 3 | Yöntem: iki okuma (attention, perturbasyon) ve üç kontrol | Emir |
+| 4 | Veri: 7 BEELINE veri seti, 4 referans ağ, 22 koşu | Osman |
+| 5 | Ana sonuç: scGPT attention 7 veri setinin hepsinde birinci | Osman |
+| 6 | Yayımlanmış ağırlık – eğitilmemiş kopya: scGPT öğrenmiş, Geneformer değil | Emir |
+| 7 | Referans ağa göre: sinyal STRING'de; HNF4A biyoloji kontrolü | Bilge |
+| 8 | Hibrit GNN: etiket sızıntısı ve gen-ayrık düzeltme | Bilge |
+| 9 | Simülasyon (Kısım B): knock-out okuması kazanıyor | Emir |
+| 10 | Canlı demo: üç sayfalık web uygulaması (Osman bilgisayarı kullanır) | Bilge |
+| 11 | Sonuçlar ve gelecek çalışmalar | Osman |
+| 12 | Kim ne yaptı; sorular | Hepsi |
 
 **Olası sorular ve kısa cevaplar**
 

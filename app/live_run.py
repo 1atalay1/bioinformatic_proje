@@ -1,44 +1,48 @@
-"""Live run for the demo app: one simulated data set, scored end to end in a few seconds to a few minutes.
+"""Live run of the demo app: the whole pipeline on one simulated data set, on the laptop CPU (about 1.5 minutes).
 
-Trains a small scGPT-style model from scratch on the cells of the chosen data set (masked value prediction; the
-reference network is never used), reads its attention and in-silico knock-out scores, and evaluates them next to the
-same read-outs of an untrained copy and the classical methods, all on the same TF-gene pairs.
+1. classical methods (Pearson, Spearman, GENIE3) score every TF -> gene pair;
+2. a small scGPT-style model ("scGPT-mini", same architecture as in Part B) is created and, still untrained, read out:
+   attention (target gene -> TF) and in-silico knock-out (TF value set to 0);
+3. the same model is trained from scratch on the cells by masked value prediction (the network is never shown to it);
+4. the trained model is read out again;
+5. every score matrix is evaluated against the known network on the same pairs (AUROC, AUPR ratio, EPR).
+
+Command line: python app/live_run.py HSC_r0_c1000 [training steps]
 """
 from __future__ import annotations
 
 import sys
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
 
 import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
-BENCHMARK = ROOT / "data" / "benchmark"
 if str(ROOT) not in sys.path:          # the grnfm package lives in the repository root
     sys.path.insert(0, str(ROOT))
 
-# same architecture as the Part B mini models (configs/default.yaml, section model)
-MODEL = dict(d_model=64, nlayers=2, nhead=4, d_hid=128, dropout=0.1, n_bins=51)
+from grnfm.baselines import classical as C                                   # noqa: E402
+from grnfm.data.datasets import load_dataset                                 # noqa: E402
+from grnfm.evaluation.metrics import edge_metrics, random_baseline_metrics   # noqa: E402
+from grnfm.grn import attention as A, perturbation as PT                     # noqa: E402
+from grnfm.models import pretrain as P_                                      # noqa: E402
 
-NAMES = {
-    "pearson": "Pearson",
-    "spearman": "Spearman",
-    "genie3": "GENIE3",
-    "scgpt_trained_attn": "scGPT-mini attention (trained now)",
-    "scgpt_trained_pert": "scGPT-mini perturbation (trained now)",
-    "scgpt_untrained_attn": "scGPT-mini attention (untrained copy)",
-    "scgpt_untrained_pert": "scGPT-mini perturbation (untrained copy)",
-    "random": "Random (mean of 20 draws)",
-}
-GROUP = {
-    "pearson": "classical", "spearman": "classical", "genie3": "classical",
-    "scgpt_trained_attn": "trained model", "scgpt_trained_pert": "trained model",
-    "scgpt_untrained_attn": "untrained copy", "scgpt_untrained_pert": "untrained copy",
-    "random": "random",
-}
+BENCHMARK = ROOT / "data" / "benchmark"
+# the ten simulated networks of Part B (first replicate, 1000 cells); HSC is the default of the demo
+DATASETS = ["HSC_r0_c1000", "GSD_r0_c1000", "VSC_r0_c1000", "mCAD_r0_c1000", "LI_r0_c1000", "LL_r0_c1000",
+            "CY_r0_c1000", "BF_r0_c1000", "BFC_r0_c1000", "TF_r0_c1000"]
+MODEL = dict(d_model=64, nlayers=2, nhead=4, d_hid=128, dropout=0.1, n_bins=51)   # as configs/default.yaml
+NAMES = {"pearson": "Pearson", "spearman": "Spearman", "genie3": "GENIE3",
+         "trained_attn": "scGPT-mini attention (trained now)",
+         "trained_pert": "scGPT-mini knock-out (trained now)",
+         "untrained_attn": "scGPT-mini attention (untrained copy)",
+         "untrained_pert": "scGPT-mini knock-out (untrained copy)",
+         "random": "Random"}
+GROUP = {"pearson": "classical", "spearman": "classical", "genie3": "classical",
+         "trained_attn": "trained model", "trained_pert": "trained model",
+         "untrained_attn": "untrained copy", "untrained_pert": "untrained copy", "random": "random"}
 
 
 @dataclass
@@ -46,57 +50,37 @@ class LiveResult:
     dataset: str
     n_cells: int
     n_genes: int
-    n_tfs: int
     n_true: int
-    metrics: pd.DataFrame
-    scores: dict[str, np.ndarray]
-    genes: list[str]
-    tfs: list[str]
+    metrics: pd.DataFrame       # one row per method
+    scores: dict                # method -> TF x gene score matrix
+    genes: list
+    tfs: list
     truth: np.ndarray
     mask: np.ndarray
-    loss: list[tuple[float, float]] = field(default_factory=list)
-    seconds: dict[str, float] = field(default_factory=dict)
+    loss: list                  # (train, validation) masked-value loss per epoch
+    seconds: dict
 
 
-def list_datasets() -> pd.DataFrame:
-    """The simulated data sets shipped in data/benchmark (registry.csv), main group only."""
-    reg = pd.read_csv(BENCHMARK / "registry.csv")
-    reg = reg[reg.group == "main"].copy()
-    return reg[["name", "family", "kind", "cells", "genes", "tfs", "true_edges", "density"]].reset_index(drop=True)
-
-
-def _readouts(model, enc, tf_idx, attn_cells, pert_cells, pert_masks):
-    from grnfm.grn import attention as A, perturbation as PT
+def _readouts(model, enc, tf_idx):
+    """Attention (target query -> TF key, mean over layers and heads) and knock-out scores of one model."""
     model.eval()
-    att = A.attention_scores(A.extract_scgpt_attention(model, enc, "full", max_cells=attn_cells), tf_idx)
-    pert, _ = PT.scgpt_perturbation(model, enc, tf_idx, pert_cells, pert_masks, 0.4)
-    return att[A.PRIMARY_ATTENTION], pert
+    att = A.attention_scores(A.extract_scgpt_attention(model, enc, "full", max_cells=500), tf_idx)
+    ko, _ = PT.scgpt_perturbation(model, enc, tf_idx, 300, 8, 0.4)
+    return att[A.PRIMARY_ATTENTION], ko
 
 
-def run_live(name: str, steps: int = 1000, seed: int = 0, attn_cells: int = 500, pert_cells: int = 300,
-             pert_masks: int = 8, genie3_trees: int = 300,
-             progress: Callable[[float, str], None] | None = None) -> LiveResult:
-    """Score one simulated data set with every method; ``progress(fraction, message)`` reports each stage."""
-    import torch
-    from grnfm.baselines import classical as C
-    from grnfm.data.datasets import load_dataset
-    from grnfm.evaluation.metrics import edge_metrics, random_baseline_metrics
-    from grnfm.models import pretrain as P_
-
-    torch.set_num_threads(max(1, min(4, torch.get_num_threads())))
-    say = progress or (lambda f, m: None)
-    secs: dict[str, float] = {}
-
-    say(0.02, "Loading the data set")
+def run_live(name: str = "HSC_r0_c1000", steps: int = 1000, seed: int = 0, progress=None) -> LiveResult:
+    say = progress or (lambda fraction, message: None)
+    secs = {}
     ds = load_dataset(str(BENCHMARK / name))
     tf_idx, truth, mask = ds.tf_idx, ds.truth_matrix(), ds.candidate_mask()
 
     t = time.time()
-    say(0.05, "Classical methods: Pearson, Spearman, GENIE3")
+    say(0.05, "1/5 Classical methods: Pearson, Spearman, GENIE3")
     scores = C.run_baselines(ds.logX, tf_idx, methods=("pearson", "spearman", "genie3"), seed=seed,
-                             genie3_trees=genie3_trees, n_jobs=1)
-    scores.pop("random", None)          # the random baseline is scored below as the mean of 20 draws
-    secs["classical"] = time.time() - t
+                             genie3_trees=300, n_jobs=1)
+    scores.pop("random", None)          # scored below as the mean of 20 random draws
+    secs["classical methods"] = time.time() - t
 
     vs, vg = P_.build_vocab([ds])
     enc = P_.encode_dataset(ds, vs, vg, MODEL["n_bins"], "global")
@@ -106,50 +90,43 @@ def run_live(name: str, steps: int = 1000, seed: int = 0, attn_cells: int = 500,
                             MODEL["dropout"], MODEL["n_bins"], seed)
 
     t = time.time()
-    say(0.25, "Untrained copy: attention and knock-out read-outs")
-    scores["scgpt_untrained_attn"], scores["scgpt_untrained_pert"] = _readouts(
-        new_model(), enc, tf_idx, attn_cells, pert_cells, pert_masks)
+    say(0.25, "2/5 Untrained scGPT-mini: attention and knock-out read-outs")
+    scores["untrained_attn"], scores["untrained_pert"] = _readouts(new_model(), enc, tf_idx)
     secs["untrained read-outs"] = time.time() - t
 
     t = time.time()
-    say(0.35, f"Training scGPT-mini from scratch ({steps} optimiser steps, masked value prediction)")
+    say(0.35, f"3/5 Training scGPT-mini from scratch: {steps} steps of masked value prediction")
     model = new_model()
-    hist = P_.train_scgpt(model, [enc], epochs=1, patience=10_000, seed=seed, min_steps=steps)
+    loss = P_.train_scgpt(model, [enc], epochs=1, patience=10_000, seed=seed, min_steps=steps)
     secs["training"] = time.time() - t
 
     t = time.time()
-    say(0.80, "Trained model: attention and knock-out read-outs")
-    scores["scgpt_trained_attn"], scores["scgpt_trained_pert"] = _readouts(
-        model, enc, tf_idx, attn_cells, pert_cells, pert_masks)
+    say(0.85, "4/5 Trained scGPT-mini: attention and knock-out read-outs")
+    scores["trained_attn"], scores["trained_pert"] = _readouts(model, enc, tf_idx)
     secs["trained read-outs"] = time.time() - t
 
-    say(0.95, "Scoring every method against the reference network")
-    rows = []
-    for key, S in scores.items():
-        m = edge_metrics(S, truth, mask)
-        rows.append(dict(key=key, method=NAMES[key], group=GROUP[key], **m))
-    rnd = random_baseline_metrics(truth, mask, n_draws=20, seed=seed)
-    rows.append(dict(key="random", method=NAMES["random"], group=GROUP["random"], **rnd))
+    say(0.95, "5/5 Scoring every method against the known network")
+    rows = [dict(key=k, method=NAMES[k], group=GROUP[k], **edge_metrics(S, truth, mask)) for k, S in scores.items()]
+    rows.append(dict(key="random", method=NAMES["random"], group="random",
+                     **random_baseline_metrics(truth, mask, n_draws=20, seed=seed)))
     metrics = pd.DataFrame(rows).sort_values("auroc", ascending=False).reset_index(drop=True)
     say(1.0, "Done")
-    return LiveResult(dataset=name, n_cells=ds.n_cells, n_genes=ds.n_genes, n_tfs=len(tf_idx),
-                      n_true=int(truth[mask].sum()), metrics=metrics, scores=scores, genes=list(ds.genes),
-                      tfs=[ds.genes[i] for i in tf_idx], truth=truth, mask=mask, loss=hist, seconds=secs)
+    return LiveResult(dataset=name, n_cells=ds.n_cells, n_genes=ds.n_genes, n_true=int(truth[mask].sum()),
+                      metrics=metrics, scores=scores, genes=list(ds.genes), tfs=[ds.genes[i] for i in tf_idx],
+                      truth=truth, mask=mask, loss=loss, seconds=secs)
 
 
 def top_edges(res: LiveResult, key: str, k: int) -> pd.DataFrame:
-    """The k highest-scored candidate pairs of one method, with whether each is a reference edge."""
+    """The k highest-scored TF -> gene pairs of one method, with whether each is in the known network."""
     S = np.where(res.mask, res.scores[key], -np.inf)
-    flat = np.argsort(-S, axis=None, kind="stable")[:k]
-    r, c = np.unravel_index(flat, S.shape)
+    r, c = np.unravel_index(np.argsort(-S, axis=None, kind="stable")[:k], S.shape)
     return pd.DataFrame({"rank": np.arange(1, len(r) + 1), "regulator": [res.tfs[i] for i in r],
-                         "target": [res.genes[j] for j in c], "score": S[r, c],
-                         "in_reference": res.truth[r, c].astype(bool)})
+                         "target": [res.genes[j] for j in c], "in_reference": res.truth[r, c].astype(bool)})
 
 
-if __name__ == "__main__":   # quick check: python app/live_run.py HSC_r0_c1000
-    import sys
-    name = sys.argv[1] if len(sys.argv) > 1 else "HSC_r0_c1000"
-    res = run_live(name, progress=lambda f, m: print(f"{f:4.0%} {m}", flush=True))
-    print(res.metrics[["method", "auroc", "aupr_ratio", "epr"]].to_string(index=False))
-    print({k: round(v, 1) for k, v in res.seconds.items()})
+if __name__ == "__main__":
+    res = run_live(sys.argv[1] if len(sys.argv) > 1 else "HSC_r0_c1000",
+                   steps=int(sys.argv[2]) if len(sys.argv) > 2 else 1000,
+                   progress=lambda f, m: print(m, flush=True))
+    print(res.metrics[["method", "auroc", "aupr_ratio", "epr"]].round(3).to_string(index=False))
+    print({k: round(v) for k, v in res.seconds.items()})
