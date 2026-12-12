@@ -648,6 +648,8 @@ anlatabilmesi ve gerekirse geliştirmesi** gereken şeyi söyler. Her kişi kend
 | | 104–134 | `build_explorer` | |
 | `grnfm/analysis/figures.py` | 46–239 | Özet çubuklar, ısı haritası, CD diyagramı (100–143), taramalar, taksonomi | Şekilleri açıklamalı |
 | `grnfm/analysis/naming.py` | 5–65 | Yöntem adları ve renk grupları | |
+| `app/demo_app.py` | tümü | Demo web uygulaması (6 sayfa) | **Canlı demo** |
+| `app/live_run.py` | tümü | Canlı koşu: scGPT-mini eğitimi ve puanlama | Demo sırasında çalıştırmak |
 | `grnfm/analysis/report.py` | 28–305 | `RESULTS.txt` bölümleri (41, 91, 123, 189, 215, 233, 293) | Kısım B raporu |
 | `scripts/analyze_official.py` | 39–47 | Okumalar, kontroller, null'lar, GNN yöntemleri, bilinen TF'ler | |
 | | 50–182 | `_data_set`, `by_data_set` (veri seti ortalaması), metrik yükleme, `paired` (veri seti ve koşu düzeyinde test), `vs_random_by_data_set`, şekil, top-edges, bilinen TF satırları | |
@@ -661,7 +663,7 @@ anlatabilmesi ve gerekirse geliştirmesi** gereken şeyi söyler. Her kişi kend
   - yeni sonuçları: hibrit eğitilmemiş gömülü varyantı (7/7) ve aynı çiftlerdeki GENIE3'ü (6/7) geçiyor, scGPT
     attention'ı anlamlı olarak geçmiyor; kazanç STRING'de, hedef içi AUROC'ta anlamlı değil.
 - Friedman/Nemenyi ve Wilcoxon sonuçlarını sunmak.
-- `results_official/analysis/interactive_network_real.html` ile canlı demo yapmak.
+- `streamlit run app/demo_app.py` ile canlı demo yapmak (Network explorer ve Live run sayfaları).
 - Bilinen TF'leri (HNF4A, FOXA1, NANOG) ve STRING bulgusunu biyolojik olarak yorumlamak.
 
 ### 9.4 Ortak dosyalar
@@ -683,6 +685,8 @@ proje/
 ├── grnfm/                        Kaynak kod (data, baselines, models, grn, hybrid, evaluation, analysis, pipeline.py)
 ├── scripts/                      Gerçek veri: indirme, model koşusu, GNN, analiz
 ├── notebooks/colab_real_models.ipynb   Colab'da gerçek modeller
+├── app/                          Demo web uygulaması (demo_app.py) ve canlı koşu (live_run.py)
+├── deliverables/                Dönem raporu (CENG461_Report.pdf / .docx) ve slaytlar (CENG461_Slides.pdf)
 ├── tests/                        40 test
 ├── data/benchmark/               Simüle veri setleri (BEELINE biçimi)
 ├── results/                      Kısım B sonuçları (RESULTS.txt, figures/, interactive_network.html)
@@ -709,6 +713,17 @@ python run_all.py --stage analysis
 - Testler yaklaşık 9 dakika sürer ve 40 test çalışır.
 - `--quick` birkaç dakikalık bir deneme koşusudur.
 - `--stage analysis` kayıtlı sonuçlardan raporu yeniden üretir.
+
+**Demo web uygulaması (derste canlı demo):**
+```powershell
+streamlit run app/demo_app.py
+```
+- Tarayıcıda `http://localhost:8501` açılır. GPU ve internet gerekmez; kayıtlı sonuçları okur.
+- Sayfalar: Overview, Real-data results, Network explorer, Hybrid GNN, Simulation (Part B), Live run.
+- **Live run**: seçilen simüle veri setinde (varsayılan HSC_r0_c1000) scGPT-mini'yi sıfırdan eğitir; attention ve
+  knock-out skorlarını eğitilmemiş kopya, Pearson, Spearman ve GENIE3 ile aynı çiftlerde karşılaştırır.
+  Dizüstü CPU'da yaklaşık 1,5 dakika sürer (GENIE3 ~15 sn, eğitim ~70 sn). Sunumdan önce bir kez çalıştırın.
+- Komut satırından aynı koşu: `python app/live_run.py HSC_r0_c1000`.
 
 ### 11.2 Gerçek modeller (Colab GPU)
 1. `notebooks/colab_real_models.ipynb` dosyasını Colab'a yükleyin. GPU çalışma zamanı seçin; G4 yaklaşık 10 kat T4 hızında.
