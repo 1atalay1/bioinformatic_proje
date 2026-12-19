@@ -38,6 +38,7 @@ st.set_page_config(page_title="GRNs from single-cell foundation models", page_ic
 
 
 def kind_of(method: str) -> str:
+    """Group of a method name; the group sets its colour in the charts."""
     if "randinit" in method:
         return "untrained copy"
     if method.startswith(("scGPT", "Geneformer")):
@@ -108,6 +109,7 @@ def page_results():
     st.caption(f"Dashed line = chance ({chance}). Mean over 22 runs; CI by resampling the 7 data sets.")
 
     st.subheader("Paired tests over the 7 data sets")
+    # each row: method A vs method B over the 7 data sets (mean of each, number of wins, Wilcoxon p)
     rvc = load_csv("released_vs_controls.csv").query("metric == @col").set_index(["a", "b"])
     pairs = [("scGPT_official_attn", "scGPT_official_randinit_attn"), ("scGPT_official_attn", "genie3"),
              ("scGPT_official_pert", "scGPT_official_randinit_pert"),
@@ -148,6 +150,7 @@ def page_networks():
     methods = sorted(te[te.dataset == run].method.unique(), key=lambda m: (list(KINDS).index(kind_of(m)), m))
     method = c[1].selectbox("Method", methods, format_func=pretty, index=methods.index("scGPT_official_attn"))
     k = c[2].slider("Top edges", 5, 20, 20)
+    # rank 1 = the method's most confident edge; in_reference tells whether it is a known edge
     edges = te[(te.dataset == run) & (te.method == method)].nsmallest(k, "rank")
     left, right = st.columns([3, 2])
     left.pyplot(draw_network(edges, f"{pretty(method)} · {run}"))
@@ -188,6 +191,7 @@ def page_live():
             bar.progress(min(1.0, fraction))
             msg.write(text)
 
+        # the result is kept in session_state, so changing a widget below does not start the run again
         st.session_state["live"] = run_live(name, steps=steps, progress=progress)
     res = st.session_state.get("live")
     if res is None:

@@ -7,6 +7,11 @@ Layout: a *score matrix* M (data sets x methods) of one metric (higher = better)
 * pairwise Wilcoxon signed-rank tests with Holm correction (+ matched-pairs effect size r and win/tie/loss)
 * one-sided Wilcoxon test of every method against the random baseline
 * cluster bootstrap confidence intervals of the mean metric (resampling data sets)
+
+Why data sets and not runs: the 22 real runs come from only 7 data sets, and the runs of one data set share cells
+and scores.  Treating them as 22 independent samples would make the p-values too small (pseudo-replication), so the
+tests use one value per data set.  With n = 7, a two-sided Wilcoxon test can reach at best p = 2 / 2^7 = 0.016
+(7 wins out of 7).
 """
 from __future__ import annotations
 
@@ -21,21 +26,25 @@ from statsmodels.stats.multitest import multipletests
 def score_matrix(df: pd.DataFrame, metric: str = "aupr_ratio", methods: list[str] | None = None,
                  datasets: list[str] | None = None) -> pd.DataFrame:
     """Pivot tidy metric table to data sets x methods; keeps only complete rows."""
+    # several runs of one data set are averaged into one row (aggfunc="mean")
     d = df[df.get("primary", True) == True] if "primary" in df.columns else df   # noqa: E712
     M = d.pivot_table(index="dataset", columns="method", values=metric, aggfunc="mean")
     if methods:
         M = M[[m for m in methods if m in M.columns]]
     if datasets:
         M = M.loc[[x for x in datasets if x in M.index]]
+    # a data set missing any method is dropped, so every method is compared on the same rows
     return M.dropna(axis=0, how="any")
 
 
 def average_ranks(M: pd.DataFrame) -> pd.Series:
+    """Mean rank of every method over the data sets (lower = better), the input of the Friedman/Nemenyi test."""
     R = M.rank(axis=1, ascending=False, method="average")
-    return R.mean(0).sort_values()
+    return R.mean(axis=0).sort_values()
 
 
 def friedman(M: pd.DataFrame) -> dict:
+    """Omnibus test: do the methods' ranks differ at all across data sets?  Only then are pairwise tests read."""
     if M.shape[1] < 3 or M.shape[0] < 3:
         return dict(statistic=np.nan, p=np.nan, n=M.shape[0], k=M.shape[1])
     s, p = stats.friedmanchisquare(*[M[c].to_numpy() for c in M.columns])
@@ -47,6 +56,7 @@ def friedman(M: pd.DataFrame) -> dict:
 
 
 def nemenyi_cd(n_datasets: int, k_methods: int, alpha: float = 0.05) -> float:
+    """Critical difference: two methods whose average ranks differ by more than this differ significantly."""
     q = stats.studentized_range.ppf(1 - alpha, k_methods, np.inf) / np.sqrt(2)
     return float(q * np.sqrt(k_methods * (k_methods + 1) / (6.0 * n_datasets)))
 
@@ -58,6 +68,7 @@ def pairwise_wilcoxon(M: pd.DataFrame, reference: str | None = None, alpha: floa
     for a, b in pairs:
         d = M[a] - M[b]
         d = d[d != 0]
+        # with fewer than 6 non-zero differences the test cannot reach p < 0.05, so no p-value is reported
         if len(d) < 6:
             p, stat = np.nan, np.nan
         else:
@@ -73,6 +84,7 @@ def pairwise_wilcoxon(M: pd.DataFrame, reference: str | None = None, alpha: floa
                          wins=int((M[a] > M[b]).sum()), ties=int((M[a] == M[b]).sum()), losses=int((M[a] < M[b]).sum()),
                          effect_r=float(r), p=p))
     out = pd.DataFrame(rows)
+    # Holm correction: many pairs are tested at once, so the p-values are adjusted to keep the family-wise error at alpha
     ok = out.p.notna()
     out["p_holm"] = np.nan
     if ok.any():
@@ -103,6 +115,7 @@ def vs_random(df: pd.DataFrame, metric: str = "auroc", alpha: float = 0.05) -> p
 
 
 def bootstrap_ci(values, n_boot: int = 4000, alpha: float = 0.05, seed: int = 0) -> tuple[float, float, float]:
+    """Mean and percentile bootstrap CI: resample the values with replacement ``n_boot`` times."""
     v = np.asarray(values, dtype=float)
     v = v[~np.isnan(v)]
     rng = np.random.default_rng(seed)
@@ -117,6 +130,7 @@ def cluster_bootstrap_ci(M: pd.DataFrame, clusters, n_boot: int = 4000, alpha: f
     labels = np.asarray(list(clusters))
     uniq = list(dict.fromkeys(labels))
     X = M.to_numpy(dtype=float)
+    # per cluster: sum of its rows and number of rows; a bootstrap draw picks whole clusters, the mean is sum / count
     sums = np.stack([X[labels == u].sum(0) for u in uniq])
     cnt = np.array([(labels == u).sum() for u in uniq], dtype=float)
     draws = np.random.default_rng(seed).integers(0, len(uniq), size=(n_boot, len(uniq)))
