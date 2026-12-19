@@ -81,6 +81,7 @@ def gene_keys(ds, orthologs) -> list[str]:
 
 def gene_folds(keys: list[str], k: int) -> np.ndarray:
     """Fold of every gene, a fixed function of its identity (the same in every data set)."""
+    # crc32 is a fixed hash (unlike Python's hash(), which changes between sessions), so the split is reproducible
     if k <= 1:
         return np.zeros(len(keys), dtype=int)
     return np.array([zlib.crc32(s.encode()) % k for s in keys])
@@ -97,9 +98,12 @@ def build_graph(ds, z, emb_suffix: str, knn: int):
     untrained copies."""
     tf_idx, truth, mask = ds.tf_idx, ds.truth_matrix(), ds.candidate_mask()
     prior = [z[f"S|{m}"] for m in PRIORS]
+    # edge features: one column per classical method, ranks in [0, 1]
     edge = np.stack([rank_normalise(S, mask) for S in prior], -1)        # ranks over ALL evaluable pairs
     X = ds.logX
+    # simple expression statistics per gene: mean, standard deviation and dropout (zero) fraction
     stats = np.stack([X.mean(0), X.std(0), (ds.X == 0).mean(0)], 1)
+    # 512 scGPT + 256 Geneformer dimensions per gene
     emb = np.concatenate([z[f"emb_{fm}_official{emb_suffix}"] for fm in ("scGPT", "Geneformer")], 1)
     A = gnn.build_prior_graph(prior, tf_idx, ds.n_genes, k=knn)
     return gnn.make_graph(np.concatenate([emb, stats], 1), A, edge, truth, mask, tf_idx)
@@ -134,6 +138,7 @@ def main():
     cap = a.train_pairs or None
     kw = dict(hidden=a.hidden, epochs=a.epochs)
     for net in a.networks:
+        # run names look like <dataset>_<network>_<n genes>, e.g. mDC_STRING_500; keep the runs of this network
         runs = [n for n in names if "_".join(n.split("_")[1:-1]) == net]
         loaded = {n: load_run(a.results, n) for n in runs}
         runs = [n for n in runs if loaded[n] is not None]
@@ -144,6 +149,7 @@ def main():
         keys = {n: gene_keys(loaded[n][0], om) for n in runs}
         fold = {n: gene_folds(keys[n], K) for n in runs}
         pos = {n: positive_pairs(loaded[n][0], keys[n]) for n in runs}
+        # one graph per run with the released embeddings ('') and one with the untrained ones ('_randinit')
         full = {(n, s): gnn.graph_to(build_graph(*loaded[n], s, a.knn), dev) for n in runs for s in ("", "_randinit")}
         # labelled pairs per data set and fold: training (regulator and target outside the fold, subsampled) and
         # scoring (regulator and target inside the fold); the same pairs for released and untrained embeddings
@@ -164,6 +170,7 @@ def main():
             for k in range(K):
                 part[(n, s, k, "train")] = gnn.select_pairs(g, train_keep[(n, k)])
                 part[(n, s, k, "test")] = gnn.select_pairs(g, test_keep[(n, k)])
+        # leave-one-data-set-out: the next data set in the list is used only for early stopping
         for h, held in enumerate(runs):
             val = runs[(h + 1) % len(runs)]
             train = [n for n in runs if n not in (held, val)]
@@ -175,6 +182,7 @@ def main():
             for k in range(K):
                 if len(part[(held, "", k, "test")]["y"]) == 0:
                     continue
+                # all variants use the released embeddings; the hybrid is trained once more on the untrained ones
                 for s, variants in (("", VARIANTS), ("_randinit", ("hybrid",))):
                     tr = [part[(n, s, k, "train")] for n in train if len(part[(n, s, k, "train")]["y"])]
                     vg, te = part[(val, s, k, "train")], part[(held, s, k, "test")]
@@ -182,12 +190,14 @@ def main():
                         P = np.mean([gnn.predict_matrix(gnn.train_link_model(v, tr, vg, seed=sd, **kw), te)
                                      for sd in range(a.seeds)], 0)
                         mats["hybrid_randomemb" if s else v] += P
+            # leakage check: share of the held-out reference edges that also appear in a training data set
             others = set().union(*(pos[n] for n in runs if n != held))
             shared = len(pos[held] & others) / max(1, len(pos[held]))
             common = dict(dataset=ds.name, family=ds.family, kind=ds.kind, n_genes=ds.n_genes, n_train_datasets=len(train),
                           early_stopping_dataset=val, gene_folds=K, n_eval_pairs=int(M.sum()),
                           shared_pos_frac=round(shared, 4))
             rows = [dict(common, method=f"gnn_{m}", **edge_metrics(S, truth, M)) for m, S in mats.items()]
+            # references scored on exactly the same pairs as the GNN, so the comparison is fair
             rows += [dict(common, method=f"{m}@gnn_pairs", **edge_metrics(z[f"S|{m}"], truth, M))
                      for m in REFERENCES if f"S|{m}" in z.files]
             pd.DataFrame(rows).to_csv(os.path.join(out_dir, f"{held}_metrics.csv"), index=False)

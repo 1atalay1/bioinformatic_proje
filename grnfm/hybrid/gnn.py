@@ -35,19 +35,24 @@ from ..evaluation.metrics import rank_normalise
 
 def build_prior_graph(score_mats: list[np.ndarray], tf_idx: np.ndarray, n_genes: int, k: int = 4) -> np.ndarray:
     """Symmetric normalised adjacency of a kNN graph from the mean rank of several (TF x gene) score matrices."""
+    # a TF is never scored against itself, so its own column is left out of the ranking
     mask = np.ones((len(tf_idx), n_genes), dtype=bool)
     for a, t in enumerate(tf_idx):
         mask[a, t] = False
+    # consensus = mean rank over the classical methods; ranks make methods with different scales comparable
     R = np.mean([rank_normalise(S, mask) for S in score_mats], axis=0)
+    # put the TF rows into a gene x gene matrix and make it symmetric (the graph is undirected)
     W = np.zeros((n_genes, n_genes))
     W[tf_idx, :] = R
     W = np.maximum(W, W.T)
     A = np.zeros_like(W)
     k = min(k, n_genes - 1)
+    # keep the k strongest neighbours of every gene (no self-loop here; it is added below)
     for i in range(n_genes):
         W[i, i] = -1
         nb = np.argsort(-W[i])[:k]
         A[i, nb] = 1
+    # symmetric GCN normalisation D^-1/2 (A + I) D^-1/2, so high-degree genes do not dominate the messages
     A = np.maximum(A, A.T) + np.eye(n_genes)
     d = A.sum(1)
     return A / np.sqrt(d[:, None] * d[None, :])
@@ -65,6 +70,7 @@ class LinkGNN(nn.Module):
         super().__init__()
         self.use_graph, self.use_nodes, self.use_edge = use_graph, use_nodes, use_edge
         if use_nodes:
+            # node pathway: input projection, two GCN layers, then separate "as regulator" / "as target" views
             self.inp = nn.Linear(d_node, hidden)
             self.g1 = nn.Linear(hidden, hidden)
             self.g2 = nn.Linear(hidden, hidden)
@@ -74,28 +80,36 @@ class LinkGNN(nn.Module):
             if use_edge:                                    # start as the prior-only model
                 nn.init.zeros_(self.dec_node[-1].weight)
                 nn.init.zeros_(self.dec_node[-1].bias)
+        # edge pathway: a small MLP on the classical scores of the pair (Pearson, MI, GENIE3, GRNBoost2)
         if use_edge:
             self.dec_edge = nn.Sequential(nn.Linear(d_edge, hidden), nn.ReLU(), nn.Dropout(dropout), nn.Linear(hidden, 1))
         self.drop = nn.Dropout(node_dropout)
 
     def encode(self, x, A):
+        # node dropout on the input features makes it harder to memorise single genes from their embedding
         h = F.relu(self.inp(self.drop(x)))
+        # each GCN layer averages the neighbours' features; "+ h" is a residual connection that keeps the gene's own
+        # features when its neighbourhood is uninformative
         if self.use_graph:
             h = F.relu(A @ self.g1(h)) + h
             h = F.relu(A @ self.g2(self.drop(h))) + h
+        # regulation is directed: a gene gets one vector as a regulator (src) and another as a target (tgt)
         return self.src(h), self.tgt(h)
 
     def forward(self, x, A, e_feat, pairs):
         logit = 0.0
         if self.use_nodes:
             zs, zt = self.encode(x, A)
+            # pairs[:, 0] = regulator (TF) index, pairs[:, 1] = target index; a * b captures their interaction
             a, b = zs[pairs[:, 0]], zt[pairs[:, 1]]
             logit = logit + self.dec_node(torch.cat([a, b, a * b], -1)).squeeze(-1)
+        # the two pathways are added as logits, so each variant just switches one of them off
         if self.use_edge:
             logit = logit + self.dec_edge(e_feat).squeeze(-1)
         return logit
 
 
+# Ablation variants: comparing them shows which part (classical priors, embeddings, graph) brings the gain.
 VARIANTS = {
     "prior_only": dict(use_nodes=False, use_edge=True, use_graph=False),
     "fm_only": dict(use_nodes=True, use_edge=False, use_graph=False),
@@ -108,6 +122,7 @@ def make_graph(node_feats: np.ndarray, A: np.ndarray, edge_feats: np.ndarray, tr
                tf_idx: np.ndarray) -> dict:
     """Tensors of one data set: z-scored node features, adjacency, per-pair edge features, labels."""
     ti, gj = np.nonzero(mask)
+    # z-score every feature column so that embedding dimensions and expression statistics have the same scale
     x = (node_feats - node_feats.mean(0)) / (node_feats.std(0) + 1e-6)
     return dict(x=torch.as_tensor(x, dtype=torch.float32), A=torch.as_tensor(A, dtype=torch.float32),
                 ef=torch.as_tensor(edge_feats[ti, gj], dtype=torch.float32),
@@ -117,6 +132,7 @@ def make_graph(node_feats: np.ndarray, A: np.ndarray, edge_feats: np.ndarray, tr
 
 def _graph_loss(model, g):
     logit = model(g["x"], g["A"], g["ef"], g["pairs"])
+    # reference edges are rare (a few % of the pairs); pos_weight = negatives / positives balances the two classes
     pos = g["y"].sum().clamp(min=1.0)
     w = (len(g["y"]) - pos) / pos
     return F.binary_cross_entropy_with_logits(logit, g["y"], pos_weight=w)
@@ -148,6 +164,7 @@ def train_link_model(variant: str, train_graphs: list[dict], val_graph: dict, hi
     best, best_state, bad = 1e9, None, 0
     for ep in range(epochs):
         model.train()
+        # full batch: one step uses every training data set, each with the same weight
         loss = sum(_graph_loss(model, g) for g in train_graphs) / len(train_graphs)
         opt.zero_grad()
         loss.backward()
@@ -155,6 +172,7 @@ def train_link_model(variant: str, train_graphs: list[dict], val_graph: dict, hi
         model.eval()
         with torch.no_grad():
             vl = _graph_loss(model, val_graph).item()
+        # early stopping: keep the weights with the lowest validation loss, stop after `patience` epochs without gain
         if vl < best - 1e-4:
             best, bad, best_state = vl, 0, {k: v.clone() for k, v in model.state_dict().items()}
         else:
@@ -167,6 +185,7 @@ def train_link_model(variant: str, train_graphs: list[dict], val_graph: dict, hi
 
 @torch.no_grad()
 def predict_matrix(model: LinkGNN, g: dict) -> np.ndarray:
+    """Edge probabilities written back into a (TF x gene) matrix, the same format as the other methods' scores."""
     p = torch.sigmoid(model(g["x"], g["A"], g["ef"], g["pairs"])).cpu().numpy()
     S = np.zeros(g["shape"])
     S[g["ti"], g["gj"]] = p
