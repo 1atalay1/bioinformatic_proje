@@ -2,7 +2,9 @@
  Reverse Engineering Gene Regulatory Networks from Single-Cell Foundation Models:
  Do scGPT and Geneformer Learn Gene Regulation?
 ================================================================================================
- Turkish guide from the basics to expert level, with the team's responsibilities:  PROJE_REHBERI.md
+ Term report: deliverables/CENG461_Report.pdf          Slides: deliverables/CENG461_Slides.pdf
+ Data: the simulated data sets are shipped in data/benchmark/; the real BEELINE data and the model weights are
+ downloaded by scripts/download_real_data.py (sources and links: section 6).  How to run: sections 3 and 6.
 
 
 0. READ THIS FIRST - THE TWO PARTS OF THE PROJECT
@@ -26,8 +28,8 @@
          recover regulation, and under which conditions (cells, dropout, network type)?"
     Do not quote the mini-model numbers as results for the released models.
 
-  Nothing in this package fabricates or edits results: results/ is produced by "python run_all.py",
-  results_official/ by the notebook (scripts/run_official_fm.py + scripts/analyze_official.py).
+  Where the results come from: results/ is produced by "python run_all.py", results_official/ by the
+  notebook (scripts/run_official_fm.py + scripts/analyze_official.py).
 
 
 1. QUESTION AND DESIGN
@@ -50,7 +52,7 @@ Evaluation: BEELINE protocol - TF->gene pairs (no self loops) are ranked; AUROC,
 edge density), early-precision ratio (EPR); statistics across data sets with Friedman + Nemenyi, pairwise
 Wilcoxon with Holm correction, bootstrap CIs.
 
-Controls that make the claims interpretable (this is the heart of the design):
+Controls:
    * RANDOM-INIT control  - the same transformer, never trained.  A read-out that does not beat it has not
                             learned anything from data.
    * SCRATCH vs PRETRAINED - trained only on the data set vs pretrained on OTHER replicates of the same
@@ -90,13 +92,13 @@ Controls that make the claims interpretable (this is the heart of the design):
    analysis/figures.py, report.py   figures and the plain-text results report
    pipeline.py                 orchestration (multiprocessing)
  scripts/run_official_fm.py    run REAL scGPT / Geneformer checkpoints on any data set
- scripts/download_real_data.py fetches real BEELINE data + weights + orthologs (needs internet; .sh = wrapper)
+ scripts/download_real_data.py fetches real BEELINE data + weights + orthologs (needs internet)
  scripts/run_official_gnn.py   hybrid GNN on the real runs (released-model embeddings + classical priors)
  scripts/analyze_official.py   tables, tests, figures and network explorer from the real-model runs
  notebooks/colab_real_models.ipynb   runs the released models on all real data sets on a Colab GPU
  app/demo_app.py               demo web app (Streamlit): results on real data, predicted networks, live run
  app/live_run.py               the app's live run: trains a scGPT-mini on one simulated data set and scores it
- deliverables/                 term report (CENG461_Report.pdf / .docx) and slides (CENG461_Slides.pdf)
+ deliverables/                 term report (CENG461_Report.pdf) and slides (CENG461_Slides.pdf)
  tests/                        40 unit / integration tests (pytest)
  data/benchmark/               every simulated data set (BEELINE format: ExpressionData.csv, refNetwork.csv, TFs.csv, ...)
  results/                      part B: RESULTS.txt (all tables+statistics), figures/*.png, *.csv, interactive_network.html
@@ -107,25 +109,36 @@ Controls that make the claims interpretable (this is the heart of the design):
 
 3. INSTALL AND RUN
 ------------------------------------------------------------------------------------------------
-   python -m venv venv && source venv/bin/activate
+   py -3.11 -m venv venv                           # Windows; Linux/macOS: python3.11 -m venv venv
+   venv\Scripts\activate                           # Linux/macOS: source venv/bin/activate
    pip install -r requirements.txt                 # CPU-only torch is enough
-   python -m pytest -q tests                       # ~9 min, 40 tests
+   python -m pytest -q tests                       # 40 tests, 9-20 min depending on the machine
    python run_all.py --quick                       # smoke test, a few minutes, writes to /tmp/grn_quick
    python run_all.py                               # full benchmark (about 1.5-2 h on 4 CPU cores)
    python run_all.py --stage analysis              # rebuild tables/figures/report from saved results
    python run_all.py --stage large rescore analysis   # optional 400-gene scalability case study (~30 min, 1 core)
+Build the environment with an interpreter from the supported range (3.10-3.12) and keep it activated: a bare
+"python" or "streamlit" runs under whatever Python owns that name on PATH, which may be a newer version with no
+transformers installed.
 Open results/interactive_network.html in a browser for the interactive network explorer.
 
 Demo web app (live class demo; reads the shipped results, no GPU or internet needed):
-   pip install -r requirements.txt                 # includes streamlit
-   streamlit run app/demo_app.py                   # opens http://localhost:8501
+   pip install -r requirements.txt                 # includes streamlit and transformers
+   python -m streamlit run app/demo_app.py         # opens http://localhost:8501
+Start it from the activated venv of section 3, or name the interpreter (Windows: py -3.11 -m streamlit run
+app/demo_app.py).  A bare "streamlit" runs under whatever Python owns it on PATH; if that interpreter has no
+transformers, pages 1-2 still work but page 3 stops with "ModuleNotFoundError: No module named 'transformers'".
 Three pages: (1) Results on real data - the 16 methods by AUROC or early precision and the paired tests of the
 released models against their untrained copies and GENIE3; (2) Predicted networks - the top edges of a method on a real
 data set, reference edges marked, with the well-known TFs; (3) Live run - trains a scGPT-mini from scratch on a
 simulated data set (default HSC_r0_c1000, 1000 steps) and scores its attention and knock-out read-outs against its
-untrained copy, Pearson, Spearman and GENIE3: about 1.5 min on a laptop CPU.  Expected AUROC on HSC with 1000 steps:
-trained knock-out 0.741, GENIE3 0.731, trained attention 0.639, untrained copies 0.546 / 0.486.  Fewer steps are not
-enough (300 steps: the model scores below its untrained copy).  Same run on the command line:
+untrained copy, Pearson, Spearman and GENIE3: 3-5 min on a laptop CPU, plus about 2 min the first time page 3 is
+opened (importing transformers).  Measured AUROC on HSC with 1000 steps (torch 2.9.1): GENIE3 0.731, trained
+knock-out 0.717, Spearman 0.677, Pearson 0.676, trained attention 0.647, untrained copies 0.546 / 0.486, random
+0.527.  The run repeats exactly on the same install, but the two trained read-outs move by a few points across torch
+builds (an earlier build gave 0.741 / 0.639), so read the ordering rather than the third decimal: both trained
+read-outs beat their untrained copies, and GENIE3 stays competitive.  Fewer steps are not enough (300 steps: the
+model scores below its untrained copy).  Same run on the command line:
 python app/live_run.py HSC_r0_c1000 1000
 (SERGIO's clean DS1/DS2 files are only needed to REGENERATE the SERGIO data sets: git clone
  https://github.com/PayamDiba/SERGIO and set SERGIO_DATA=<clone>/data_sets.  The generated data sets are shipped.)
@@ -205,7 +218,7 @@ tests are over the 7 data sets (mean of their runs; the smallest possible two-si
      Geneformer attention vs its untrained copy +0.019, 5/7, p = 0.30   -> no evidence of learned regulation
      Geneformer perturbation vs its untrained copy AUROC 5/7, p = 0.11; EPR 5/7, p = 0.078 -> no evidence either
      (Over the 22 runs the same tests give smaller p values, e.g. Geneformer perturbation EPR p = 0.008; they treat
-      the runs as independent and are optimistic - an earlier version of this README quoted them.)
+      the runs as independent and are too optimistic.)
 
 5R.3 By reference network (mean AUROC: scGPT attention | GENIE3 | best other)
      ChIP-seq (cell type)   0.542 | 0.515 | Geneformer attention untrained 0.546 - all methods near chance
@@ -326,7 +339,7 @@ OTHER replicates (leave-replicate-out).
      0.677, MI 0.672, Pearson 0.667, GRNBoost2 0.628, Geneformer-mini 0.505/0.508.
 
 5.3 Attention vs perturbation, and read-out choices (scGPT-mini, pretrained, AUROC)
-   attention target-query -> TF-key, mean of layers and heads (pre-registered primary) 0.684 | last layer only 0.626 |
+   attention target-query -> TF-key, mean of layers and heads (primary read-out) 0.684 | last layer only 0.626 |
    TF-query -> target-key 0.656 | symmetric 0.690 | masked-target variant 0.693 | in-silico perturbation 0.728.
    The last layer alone (the choice in the scGPT paper) is the worst attention read-out here; averaging layers helps.
 
@@ -388,6 +401,10 @@ OTHER replicates (leave-replicate-out).
    1. python scripts/download_real_data.py --out external
          BEELINE-data.zip + BEELINE-Networks.zip (Zenodo, md5-checked), Geneformer-V1-10M + gc30M dictionaries
          (HuggingFace, selected files only), scGPT whole-human (Google Drive, gdown), MGI mouse/human orthologs
+         Sources:  BEELINE data + networks  https://zenodo.org/records/3701939
+                   Geneformer               https://huggingface.co/ctheodoris/Geneformer
+                   scGPT whole-human        https://drive.google.com/drive/folders/1oWh_-ZRdhtoGQ2Fw24HP41FgLoomVo-y
+                   MGI orthologs            https://www.informatics.jax.org/downloads/reports/HOM_MouseHumanSequence.rpt
    2. python scripts/run_official_fm.py --beeline-root external/BEELINE --dataset hESC --network ChIP-seq \
          --scgpt-dir external/models/scGPT_human --geneformer-dir external/models/Geneformer/Geneformer-V1-10M \
          --gf-dict-dir external/models/Geneformer/geneformer/gene_dictionaries_30m --random-init-control --device cuda
@@ -402,7 +419,8 @@ OTHER replicates (leave-replicate-out).
    4. python scripts/analyze_official.py --results results_official
          REPORT_official.txt (released weights vs untrained copy / GENIE3 / chance, by network and species, ranking,
          hybrid GNN when present), figures/real_*.png and interactive_network_real.html in results_official/analysis/
-   On Colab the private repository is cloned with a GitHub token stored as the Colab secret GH_TOKEN (see the notebook).
+   On Colab a private repository is cloned with a GitHub token stored as the Colab secret GH_TOKEN (see the
+   notebook); while the repository is public a plain clone works and no token is needed.
    What the script does:
      * data: BEELINE's own gene selection (utils/generateExpInputs.py: Bonferroni p < 0.01, significant TFs +
        the 500/1000 most variable non-TF genes) and BEELINE's TF-edge evaluation universe (BLEval/EarlyPrecision.py);
@@ -421,7 +439,7 @@ OTHER replicates (leave-replicate-out).
    of BEELINE's files is not documented - it only affects Geneformer's encoding.
 
 
-7. LIMITATIONS (please read before quoting numbers)
+7. LIMITATIONS
 ------------------------------------------------------------------------------------------------
    Part A (real data):
    * Reference networks are incomplete and of different kinds; ChIP-seq marks binding, not regulation, and is dense
@@ -452,7 +470,7 @@ OTHER replicates (leave-replicate-out).
    * Pretraining on replicates of the same networks shares gene tokens (like a real FM that has seen the same
      genes), but the replicates are simulated from the same model - this is optimistic for transfer.
    * Hybrid GNN numbers are from a supervised leave-family-out protocol with only 9-10 training networks per fold.
-   * Hyper-parameters of the mini models were only lightly tuned.  Disclosure: a first smoke test on three benchmark
+   * Hyper-parameters of the mini models were only lightly tuned.  A first test run on three benchmark
      data sets (LI, HSC, BF, replicate 0) showed that early stopping on the validation loss stopped training far too
      early; the final fixed optimiser-step budget (1000 steps from scratch) was then chosen on separate development
      data sets (replicate 99).  The benchmark data sets are therefore not completely untouched by this one decision.

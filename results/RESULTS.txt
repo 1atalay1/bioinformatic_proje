@@ -260,7 +260,7 @@ pretrained + fine-tuned                0.693       0.738            0.529       
   Geneformer pert: pretrained vs scratch: mean diff +0.076 (wins 27/33), Wilcoxon p = 0.00332
   Geneformer pert: pretrained_ft vs pretrained: mean diff -0.005 (wins 14/33), Wilcoxon p = 0.3
 
---- attention read-out variants (pretrained models; 'attn' = target query -> TF key, mean over layers/heads = pre-registered primary) ---
+--- attention read-out variants (pretrained models; 'attn' = target query -> TF key, mean over layers/heads = primary read-out, fixed in advance) ---
           model     readout  auroc  aupr_ratio  n
      scGPT-mini        attn  0.684       2.274 33
      scGPT-mini   attn@last  0.626       2.010 33

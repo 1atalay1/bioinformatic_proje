@@ -1,7 +1,7 @@
-"""Display names, method groups and colours (categorical palette validated with the dataviz validator)."""
+"""Display names, method groups and colours of the methods in tables and figures."""
 from __future__ import annotations
 
-# categorical slots: blue, orange, aqua, violet, magenta  + neutral gray for the random control
+# one colour per method group (blue, orange, aqua, violet, magenta); grey for the random control
 GROUP_COLORS = {
     "co-expression": "#2a78d6",
     "tree ensemble": "#eb6834",

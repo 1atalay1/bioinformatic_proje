@@ -54,7 +54,7 @@ function build(){const d=D.datasets[$("ds").value],k=+$("k").value;$("kv").textC
  cur={d,nodes,links,shown,m,k};stats(d,shown,missed,m);table(shown,truth);draw();relax(220)}
 function stats(d,shown,missed,m){const tp=shown.filter(e=>e.tp).length;const prec=shown.length?tp/shown.length:0;
  $("stats").innerHTML=`<b>${D.pretty[m]||m}</b> on <b>${$("ds").value}</b><br>${d.genes} genes · ${d.truth.length} true edges<br>top-${shown.length}: <b>${tp}</b> true / <b>${shown.length-tp}</b> false · precision <b>${(prec*100).toFixed(0)}%</b> · recall <b>${(tp/d.truth.length*100).toFixed(0)}%</b><br>AUROC <b>${(d.auroc[m]??NaN).toFixed(3)}</b> · AUPR ratio <b>${(d.aupr_ratio[m]??NaN).toFixed(2)}</b>`}
-function table(shown,truth){const b=$("tbl").tBodies[0];b.innerHTML="";shown.forEach((e,i)=>{const r=b.insertRow();r.innerHTML=`<td>${i+1}</td><td>${e.s} → ${e.t}</td><td>${e.w.toFixed(3)}</td><td>${e.tp?"✓ true":"✗ false"}</td>`})}
+function table(shown,truth){const b=$("tbl").tBodies[0];b.innerHTML="";shown.forEach((e,i)=>{const r=b.insertRow();r.innerHTML=`<td>${i+1}</td><td>${e.s} → ${e.t}</td><td>${e.w.toFixed(3)}</td><td>${e.tp?"true":"false"}</td>`})}
 function el(n,a){const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);return e}
 function draw(){const g=$("edges"),gn=$("nodes"),gl=$("labels");g.innerHTML=gn.innerHTML=gl.innerHTML="";
  const wmax=Math.max(1e-9,...cur.links.filter(l=>!l.miss).map(l=>l.w));

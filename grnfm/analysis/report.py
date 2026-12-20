@@ -156,7 +156,7 @@ def stage_analysis(cfg, root):
                 vt.append(dict(model=fm + "-mini", readout=v, auroc=x.auroc.mean(), aupr_ratio=x.aupr_ratio.mean(), n=len(x)))
     if vt:
         vt = pd.DataFrame(vt)
-        out.append("\n--- attention read-out variants (pretrained models; 'attn' = target query -> TF key, mean over layers/heads = pre-registered primary) ---\n" + _tab(vt) + "\n")
+        out.append("\n--- attention read-out variants (pretrained models; 'attn' = target query -> TF key, mean over layers/heads = primary read-out, fixed in advance) ---\n" + _tab(vt) + "\n")
         vt.to_csv(os.path.join(R, "attention_variants.csv"), index=False)
 
     # ------------------------------------------------------------------ 3b. data-matched controls

@@ -179,8 +179,8 @@ def masked_mse(pred, target, mask):
 def load_official_scgpt(model_dir: str, device: str = "cpu"):
     """Load a checkpoint of the official scGPT release (e.g. 'whole-human', 'brain', 'blood').
 
-    ``model_dir`` must contain ``args.json``, ``vocab.json`` and ``best_model.pt`` (download from the scGPT
-    GitHub page -- not possible inside this offline sandbox).  Returns (model, vocab dict token->id, n_bins)."""
+    ``model_dir`` must contain ``args.json``, ``vocab.json`` and ``best_model.pt`` (from the scGPT GitHub page;
+    scripts/download_real_data.py fetches the whole-human model).  Returns (model, vocab dict token->id, n_bins)."""
     args = json.load(open(os.path.join(model_dir, "args.json")))
     vocab = json.load(open(os.path.join(model_dir, "vocab.json")))
     if args.get("input_emb_style", "continuous") != "continuous":

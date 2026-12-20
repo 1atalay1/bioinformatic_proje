@@ -1,4 +1,4 @@
-"""Publication-style figures (matplotlib, PNG).  Thin marks, recessive grid, direct labels, tables saved as CSV."""
+"""Figures (matplotlib, PNG); the tables behind them are saved as CSV."""
 from __future__ import annotations
 
 import os
@@ -199,7 +199,7 @@ def fig_sweep(df, metric, methods, xcol, path, title, xlabel, xlog=False):
     ends.sort()
     last = -9
     span = max(e[0] for e in ends) - min(e[0] for e in ends) + 1e-9
-    for v, m, c, x in ends:                                 # direct labels with simple collision avoidance
+    for v, m, c, x in ends:                                 # label each line at its end, moved up where labels overlap
         y = max(v, last + 0.045 * span)
         ax.text(x, y, "  " + pretty(m), color=INK, fontsize=7.5, va="center")
         last = y

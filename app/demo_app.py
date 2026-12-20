@@ -34,7 +34,7 @@ BLUE, ORANGE, SLATE, GREY, INK = "#2A5FC4", "#B8561A", "#5B6B82", "#B8C0CC", "#1
 KINDS = {"released model": BLUE, "classical": SLATE, "untrained copy": ORANGE, "null / random": GREY}
 METRICS = {"AUROC": ("auroc", "summary_auroc.csv", 0.5), "Early precision ratio (EPR)": ("epr", "summary_epr.csv", 1.0)}
 
-st.set_page_config(page_title="GRNs from single-cell foundation models", page_icon="🧬", layout="wide")
+st.set_page_config(page_title="GRNs from single-cell foundation models", layout="wide")
 
 
 def kind_of(method: str) -> str:
@@ -86,7 +86,7 @@ def draw_network(edges: pd.DataFrame, title: str):
 # ----------------------------------------------------------------------------------------------- page 1
 def page_results():
     st.header("Released scGPT carries regulatory signal; Geneformer V1-10M does not")
-    st.markdown("7 real BEELINE data sets, 22 runs (data set × reference network). Every method scores the same "
+    st.markdown("7 real BEELINE data sets, 22 runs (data set x reference network). Every method scores the same "
                 "TF → gene pairs. The **untrained copy** has the same architecture with random weights: "
                 "what the released model adds over it was learned in pretraining.")
     label = st.radio("Metric", list(METRICS), horizontal=True)
@@ -183,7 +183,7 @@ def page_live():
     name = c[0].selectbox("Simulated data set", DATASETS, format_func=lambda d: (
         f"{d} · {reg.loc[d, 'genes']} genes, {reg.loc[d, 'true_edges']} known edges, {reg.loc[d, 'cells']} cells"))
     steps = c[1].slider("Training steps", 200, 2000, 1000, 100,
-                        help="More steps = a better trained model and a longer run (1000 steps ≈ 1–1.5 min of training).")
+                        help="More steps = a better trained model and a longer run (1000 steps: about 1-1.5 min of training).")
     if st.button("Run", type="primary"):
         bar, msg = st.progress(0.0), st.empty()
 
@@ -236,5 +236,8 @@ PAGES = {"1 · Results on real data": page_results, "2 · Predicted networks": p
 with st.sidebar:
     st.markdown("### Do scGPT and Geneformer learn gene regulation?")
     page = st.radio("Page", list(PAGES), label_visibility="collapsed")
-    st.caption("CENG461 term project · Osman Gazi Atalay, Emir, Bilge")
+    st.caption("CENG461 term project  \n"
+               "Osman Gazi Atalay · 23118080703  \n"
+               "Mustafa Emir Ceran · 24118080702  \n"
+               "Bilge Nur Çelik · 24118080701")
 PAGES[page]()

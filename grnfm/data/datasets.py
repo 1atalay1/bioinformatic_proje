@@ -7,7 +7,7 @@ Data sources that work offline (everything is generated or taken from files ship
 * SERGIO "De-noised" data sets (100 / 400 genes, Dibaeinia & Sinha 2020) to which technical noise
   (library size, outlier genes, logistic dropout, UMI sampling) is added here.
 * Real BEELINE experimental data sets (hESC, hHep, mDC, mESC, mHSC-E/GM/L) if the user downloads
-  them (see ``scripts/download_real_data.sh``) -- loader: :func:`load_beeline_real`.
+  them (see ``scripts/download_real_data.py``) -- loader: :func:`load_beeline_real`.
 """
 from __future__ import annotations
 

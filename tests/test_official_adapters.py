@@ -1,4 +1,4 @@
-"""The real checkpoints cannot be downloaded offline; these tests run the adapters on architecture-compatible mocks."""
+"""The adapters for the released checkpoints, tested on architecture-compatible mocks (no download needed)."""
 import json
 import os
 import pickle
