@@ -121,6 +121,7 @@ VARIANTS = {
 def make_graph(node_feats: np.ndarray, A: np.ndarray, edge_feats: np.ndarray, truth: np.ndarray, mask: np.ndarray,
                tf_idx: np.ndarray) -> dict:
     """Tensors of one data set: z-scored node features, adjacency, per-pair edge features, labels."""
+    # every scored (TF, gene) pair becomes one training example; ti = TF row, gj = gene column
     ti, gj = np.nonzero(mask)
     # z-score every feature column so that embedding dimensions and expression statistics have the same scale
     x = (node_feats - node_feats.mean(0)) / (node_feats.std(0) + 1e-6)
@@ -187,6 +188,7 @@ def train_link_model(variant: str, train_graphs: list[dict], val_graph: dict, hi
 def predict_matrix(model: LinkGNN, g: dict) -> np.ndarray:
     """Edge probabilities written back into a (TF x gene) matrix, the same format as the other methods' scores."""
     p = torch.sigmoid(model(g["x"], g["A"], g["ef"], g["pairs"])).cpu().numpy()
+    # pairs outside the mask (e.g. a TF against itself) are never scored and stay at 0
     S = np.zeros(g["shape"])
     S[g["ti"], g["gj"]] = p
     return S
@@ -195,6 +197,7 @@ def predict_matrix(model: LinkGNN, g: dict) -> np.ndarray:
 def leave_family_out(graphs: list[dict], held_out: int, val: int, variants=tuple(VARIANTS), seeds=(0, 1, 2), **kw) -> dict:
     """Train on every graph except ``held_out`` (``val`` is used for early stopping only) and score the held-out
     graph; the score matrix is the mean over ``seeds`` independent initialisations."""
+    # neither the held-out family nor the validation family is used for the gradient steps
     train = [g for i, g in enumerate(graphs) if i not in (held_out, val)]
     out = {}
     for v in variants:
